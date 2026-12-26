@@ -5,3 +5,7 @@
 
 # Local game builds
 /Build/
+
+# Sample game output and CI packages
+/Games/NeonCircuit/Build/
+/artifacts/
