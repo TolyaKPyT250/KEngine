@@ -1,0 +1,374 @@
+using System.Numerics;
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using OpenTK.Graphics.OpenGL4;
+using OpenTK.Mathematics;
+using OpenTK.Windowing.Common;
+using OpenTK.Windowing.Desktop;
+using OpenTK.Windowing.GraphicsLibraryFramework;
+using NVector3 = System.Numerics.Vector3;
+using OVector3 = OpenTK.Mathematics.Vector3;
+
+namespace KEngine.Player;
+
+public sealed class SceneObject
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "GameObject";
+    public string Type { get; set; } = "Cube";
+    public NVector3 Position { get; set; } = NVector3.Zero;
+    public NVector3 Rotation { get; set; } = NVector3.Zero;
+    public NVector3 Scale { get; set; } = NVector3.One;
+    public string ScriptPath { get; set; } = "";
+}
+
+public sealed class SceneDocument
+{
+    public string Name { get; set; } = "Main Scene";
+    public List<SceneObject> Objects { get; set; } = new();
+}
+
+public sealed class GameScriptContext
+{
+    public SceneObject GameObject { get; }
+    public float DeltaTime { get; internal set; }
+    public float Time { get; internal set; }
+    private readonly Action<string> logger;
+
+    public GameScriptContext(SceneObject gameObject, Action<string> logger)
+    {
+        GameObject = gameObject;
+        this.logger = logger;
+    }
+
+    public void Log(string message) => logger($"[{GameObject.Name}] {message}");
+}
+
+public interface IKEngineScript
+{
+    void Start(GameScriptContext context);
+    void Update(GameScriptContext context);
+}
+
+internal sealed record RunningScript(IKEngineScript Instance, GameScriptContext Context);
+
+public static class Program
+{
+    public static void Main(string[] args)
+    {
+        string? scenePath = ReadArgument(args, "--scene");
+        string? assetsPath = ReadArgument(args, "--assets");
+
+        string baseDirectory = AppContext.BaseDirectory;
+        string assetsDirectory = assetsPath is not null
+            ? Path.GetFullPath(assetsPath)
+            : Path.Combine(baseDirectory, "Assets");
+        string resolvedScenePath = scenePath is not null
+            ? Path.GetFullPath(scenePath)
+            : Path.Combine(assetsDirectory, "Scenes", "MainScene.json");
+
+        using var game = new PlayerGameWindow(resolvedScenePath, assetsDirectory);
+        game.Run();
+    }
+
+    private static string? ReadArgument(string[] args, string name)
+    {
+        for (int i = 0; i + 1 < args.Length; i++)
+            if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                return args[i + 1];
+        return null;
+    }
+}
+
+internal sealed class PlayerGameWindow : GameWindow
+{
+    private readonly string scenePath;
+    private readonly string assetsDirectory;
+    private readonly SceneDocument scene = new();
+    private readonly List<RunningScript> scripts = new();
+    private readonly List<string> errors = new();
+    private int shader;
+    private int vao;
+    private int vbo;
+    private int ebo;
+    private int modelLocation;
+    private int viewLocation;
+    private int projectionLocation;
+    private int colorLocation;
+    private float elapsedTime;
+
+    public PlayerGameWindow(string scenePath, string assetsDirectory)
+        : base(GameWindowSettings.Default, new NativeWindowSettings
+        {
+            Title = "KEngine Game",
+            ClientSize = new Vector2i(1280, 720),
+            APIVersion = new Version(3, 3),
+            Profile = ContextProfile.Core
+        })
+    {
+        this.scenePath = scenePath;
+        this.assetsDirectory = assetsDirectory;
+    }
+
+    protected override void OnLoad()
+    {
+        base.OnLoad();
+        GL.Enable(EnableCap.DepthTest);
+        GL.ClearColor(0.10f, 0.11f, 0.14f, 1f);
+        CreateCube();
+        CreateShader();
+        LoadScene();
+        LoadScripts();
+        Console.WriteLine($"KEngine Player started. Scene: {scene.Name}; objects: {scene.Objects.Count}");
+    }
+
+    protected override void OnUpdateFrame(FrameEventArgs args)
+    {
+        base.OnUpdateFrame(args);
+        if (KeyboardState.IsKeyPressed(Keys.Escape))
+            Close();
+
+        float deltaTime = Math.Clamp((float)args.Time, 0f, 0.1f);
+        elapsedTime += deltaTime;
+
+        foreach (var script in scripts)
+        {
+            try
+            {
+                script.Context.DeltaTime = deltaTime;
+                script.Context.Time = elapsedTime;
+                script.Instance.Update(script.Context);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Script update failed: {ex.GetBaseException().Message}");
+                errors.Add(ex.GetBaseException().Message);
+            }
+        }
+    }
+
+    protected override void OnRenderFrame(FrameEventArgs args)
+    {
+        base.OnRenderFrame(args);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        GL.Viewport(0, 0, ClientSize.X, ClientSize.Y);
+        GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+
+        var eye = new OVector3(4.5f, 3.2f, 6f);
+        var view = Matrix4.LookAt(eye, OVector3.Zero, OVector3.UnitY);
+        var projection = Matrix4.CreatePerspectiveFieldOfView(
+            MathHelper.DegreesToRadians(60f),
+            Math.Max(1f, (float)ClientSize.X / ClientSize.Y),
+            0.1f,
+            500f);
+
+        GL.UseProgram(shader);
+        GL.UniformMatrix4(viewLocation, true, ref view);
+        GL.UniformMatrix4(projectionLocation, true, ref projection);
+        GL.BindVertexArray(vao);
+
+        foreach (var obj in scene.Objects)
+        {
+            if (obj.Type is "Camera" or "Light" or "Empty")
+                continue;
+
+            var model =
+                Matrix4.CreateScale(obj.Scale.X, obj.Scale.Y, obj.Scale.Z) *
+                Matrix4.CreateRotationX(MathHelper.DegreesToRadians(obj.Rotation.X)) *
+                Matrix4.CreateRotationY(MathHelper.DegreesToRadians(obj.Rotation.Y)) *
+                Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(obj.Rotation.Z)) *
+                Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z);
+
+            GL.UniformMatrix4(modelLocation, true, ref model);
+            GL.Uniform4(colorLocation, 0.35f, 0.68f, 0.92f, 1f);
+            GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+        }
+
+        GL.BindVertexArray(0);
+        SwapBuffers();
+    }
+
+    private void LoadScene()
+    {
+        if (!File.Exists(scenePath))
+        {
+            Console.WriteLine($"Scene file not found: {scenePath}");
+            scene.Objects.Add(new SceneObject { Name = "Cube", Type = "Cube" });
+            return;
+        }
+
+        try
+        {
+            var loaded = JsonSerializer.Deserialize<SceneDocument>(
+                File.ReadAllText(scenePath),
+                new JsonSerializerOptions { IncludeFields = true });
+
+            if (loaded is not null)
+            {
+                scene.Name = loaded.Name;
+                scene.Objects = loaded.Objects ?? new List<SceneObject>();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Scene load failed: {ex.GetBaseException().Message}");
+            throw;
+        }
+    }
+
+    private void LoadScripts()
+    {
+        foreach (var obj in scene.Objects)
+        {
+            if (string.IsNullOrWhiteSpace(obj.ScriptPath))
+                continue;
+
+            string fullPath = Path.GetFullPath(Path.Combine(assetsDirectory, obj.ScriptPath));
+            if (!fullPath.StartsWith(Path.GetFullPath(assetsDirectory) + Path.DirectorySeparatorChar,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine($"Script path is outside Assets and was skipped: {obj.ScriptPath}");
+                continue;
+            }
+
+            if (!File.Exists(fullPath))
+            {
+                Console.WriteLine($"Script not found for {obj.Name}: {fullPath}");
+                continue;
+            }
+
+            try
+            {
+                var script = CompileScript(fullPath);
+                var scriptType = script.GetTypes().FirstOrDefault(t =>
+                    !t.IsAbstract && typeof(IKEngineScript).IsAssignableFrom(t));
+
+                if (scriptType is null)
+                    throw new InvalidOperationException("No public class implementing IKEngineScript was found.");
+
+                if (Activator.CreateInstance(scriptType) is not IKEngineScript instance)
+                    throw new InvalidOperationException("Script must have a public parameterless constructor.");
+
+                var context = new GameScriptContext(obj, message => Console.WriteLine(message));
+                instance.Start(context);
+                scripts.Add(new RunningScript(instance, context));
+                Console.WriteLine($"Attached script {scriptType.Name} to {obj.Name}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Script compile/load failed ({obj.Name}): {ex.GetBaseException().Message}");
+            }
+        }
+    }
+
+    private static Assembly CompileScript(string sourcePath)
+    {
+        string source = File.ReadAllText(sourcePath);
+        var syntaxTree = CSharpSyntaxTree.ParseText(
+            source,
+            new CSharpParseOptions(LanguageVersion.Latest),
+            sourcePath);
+
+        string? trustedAssemblies = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string;
+        if (string.IsNullOrWhiteSpace(trustedAssemblies))
+            throw new InvalidOperationException("The .NET runtime did not provide trusted platform assemblies.");
+
+        var references = trustedAssemblies
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Append(typeof(IKEngineScript).Assembly.Location)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(path => MetadataReference.CreateFromFile(path));
+
+        var compilation = CSharpCompilation.Create(
+            "KEngineUserScript_" + Guid.NewGuid().ToString("N"),
+            new[] { syntaxTree },
+            references,
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                optimizationLevel: OptimizationLevel.Debug));
+
+        using var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        if (!result.Success)
+        {
+            var messages = string.Join(Environment.NewLine,
+                result.Diagnostics
+                    .Where(d => d.Severity == DiagnosticSeverity.Error)
+                    .Select(d => d.ToString()));
+            throw new InvalidOperationException(messages);
+        }
+
+        return Assembly.Load(stream.ToArray());
+    }
+
+    private void CreateCube()
+    {
+        float[] vertices =
+        {
+            -0.5f,-0.5f,-0.5f,  0.5f,-0.5f,-0.5f,  0.5f,0.5f,-0.5f, -0.5f,0.5f,-0.5f,
+            -0.5f,-0.5f, 0.5f,  0.5f,-0.5f, 0.5f,  0.5f,0.5f, 0.5f, -0.5f,0.5f, 0.5f
+        };
+        uint[] indices =
+        {
+            0,1,2, 2,3,0, 4,6,5, 6,4,7,
+            0,4,5, 5,1,0, 3,2,6, 6,7,3,
+            1,5,6, 6,2,1, 0,3,7, 7,4,0
+        };
+
+        vao = GL.GenVertexArray();
+        vbo = GL.GenBuffer();
+        ebo = GL.GenBuffer();
+
+        GL.BindVertexArray(vao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, vbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, vertices.Length * sizeof(float), vertices, BufferUsageHint.StaticDraw);
+        GL.BindBuffer(BufferTarget.ElementArrayBuffer, ebo);
+        GL.BufferData(BufferTarget.ElementArrayBuffer, indices.Length * sizeof(uint), indices, BufferUsageHint.StaticDraw);
+        GL.EnableVertexAttribArray(0);
+        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+        GL.BindVertexArray(0);
+    }
+
+    private void CreateShader()
+    {
+        const string vs = "#version 330 core\\n" +
+            "layout(location=0) in vec3 aPos; uniform mat4 model; uniform mat4 view; uniform mat4 projection; " +
+            "void main(){ gl_Position = vec4(aPos, 1.0) * model * view * projection; }";
+        const string fs = "#version 330 core\\n" +
+            "uniform vec4 objectColor; out vec4 FragColor; void main(){ FragColor = objectColor; }";
+
+        int vertex = GL.CreateShader(ShaderType.VertexShader);
+        GL.ShaderSource(vertex, vs);
+        GL.CompileShader(vertex);
+        CheckShader(vertex);
+
+        int fragment = GL.CreateShader(ShaderType.FragmentShader);
+        GL.ShaderSource(fragment, fs);
+        GL.CompileShader(fragment);
+        CheckShader(fragment);
+
+        shader = GL.CreateProgram();
+        GL.AttachShader(shader, vertex);
+        GL.AttachShader(shader, fragment);
+        GL.LinkProgram(shader);
+        GL.GetProgram(shader, GetProgramParameterName.LinkStatus, out int linked);
+        if (linked == 0)
+            throw new InvalidOperationException("Game shader link failed: " + GL.GetProgramInfoLog(shader));
+
+        GL.DeleteShader(vertex);
+        GL.DeleteShader(fragment);
+        modelLocation = GL.GetUniformLocation(shader, "model");
+        viewLocation = GL.GetUniformLocation(shader, "view");
+        projectionLocation = GL.GetUniformLocation(shader, "projection");
+        colorLocation = GL.GetUniformLocation(shader, "objectColor");
+    }
+
+    private static void CheckShader(int shaderId)
+    {
+        GL.GetShader(shaderId, ShaderParameter.CompileStatus, out int ok);
+        if (ok == 0)
+            throw new InvalidOperationException("Game shader compile failed: " + GL.GetShaderInfoLog(shaderId));
+    }
+}
