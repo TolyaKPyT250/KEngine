@@ -77,6 +77,7 @@ public sealed class EditorWindow : GameWindow
     private bool showConsole = true;
     private bool showProject = true;
     private string status = "Ready";
+    private string hierarchyFilter = "";
     private readonly string scenePath;
     private readonly string? assetsDirectoryOverride;
     private ImGuiController? gui;
@@ -407,8 +408,14 @@ public sealed class EditorWindow : GameWindow
                 if (ImGui.MenuItem(type)) AddObject(type);
             ImGui.EndPopup();
         }
+        ImGui.SetNextItemWidth(-1f);
+        ImGui.InputTextWithHint("##hierarchy-search", "Search objects...", ref hierarchyFilter, 128);
+        ImGui.TextDisabled($"{scene.Objects.Count} objects in scene");
         ImGui.Separator();
-        foreach (var obj in scene.Objects)
+        foreach (var obj in scene.Objects.Where(o =>
+                     string.IsNullOrWhiteSpace(hierarchyFilter) ||
+                     o.Name.Contains(hierarchyFilter, StringComparison.OrdinalIgnoreCase) ||
+                     o.Type.Contains(hierarchyFilter, StringComparison.OrdinalIgnoreCase)))
         {
             bool isSelected = selectedId == obj.Id;
             if (ImGui.Selectable($"{IconFor(obj.Type)}  {obj.Name}##{obj.Id}", isSelected)) selectedId = obj.Id;
@@ -423,6 +430,9 @@ public sealed class EditorWindow : GameWindow
         else
         {
             ImGui.Text(selected.Name); ImGui.SameLine(); ImGui.TextDisabled("(" + selected.Type + ")");
+            if (ImGui.Button("Focus")) FrameSelectedObject();
+            ImGui.SameLine();
+            if (ImGui.Button("Duplicate")) DuplicateSelectedObject();
             ImGui.Separator();
             var name = selected.Name;
             if (ImGui.InputText("Name", ref name, 128)) selected.Name = name;
@@ -764,6 +774,23 @@ public sealed class EditorWindow : GameWindow
 
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
         GL.Viewport(0, 0, ClientSize.X, ClientSize.Y);
+    }
+
+    private void DuplicateSelectedObject()
+    {
+        var source = scene.Objects.FirstOrDefault(o => o.Id == selectedId);
+        if (source is null) return;
+        var copy = JsonSerializer.Deserialize<SceneObject>(
+            JsonSerializer.Serialize(source, new JsonSerializerOptions { IncludeFields = true }),
+            new JsonSerializerOptions { IncludeFields = true });
+        if (copy is null) return;
+        copy.Id = Guid.NewGuid();
+        copy.Name = source.Name + " Copy";
+        copy.Position += new Vector3(1f, 0f, 1f);
+        scene.Objects.Add(copy);
+        selectedId = copy.Id;
+        status = "Duplicated " + source.Name;
+        Log(status);
     }
 
     private void FrameSelectedObject()
