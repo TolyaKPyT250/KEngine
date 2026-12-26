@@ -1508,7 +1508,7 @@ public sealed class EditorWindow : GameWindow
             int rowBytes = image.Width * 4;
             var flipped = new byte[pixels.Length];
             for (int y = 0; y < image.Height; y++)
-                Buffer.BlockCopy(pixels, y * rowBytes, flipped, (image.Height - 1 - y) * rowBytes, rowBytes);
+                System.Buffer.BlockCopy(pixels, y * rowBytes, flipped, (image.Height - 1 - y) * rowBytes, rowBytes);
 
             int texture = GL.GenTexture();
             GL.BindTexture(TextureTarget.Texture2D, texture);
