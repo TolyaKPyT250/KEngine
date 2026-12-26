@@ -94,10 +94,13 @@ public static class Program
 
 internal sealed class PlayerGameWindow : GameWindow
 {
+    private sealed record GpuModel(int Vao, int Vbo, int VertexCount);
+
     private readonly string scenePath;
     private readonly string assetsDirectory;
     private readonly SceneDocument scene = new();
     private readonly List<RunningScript> scripts = new();
+    private readonly Dictionary<string, GpuModel> importedModels = new(StringComparer.OrdinalIgnoreCase);
     private int shader;
     private int vao;
     private int vbo;
@@ -179,7 +182,6 @@ internal sealed class PlayerGameWindow : GameWindow
         GL.UseProgram(shader);
         GL.UniformMatrix4(viewLocation, true, ref view);
         GL.UniformMatrix4(projectionLocation, true, ref projection);
-        GL.BindVertexArray(vao);
 
         foreach (var obj in scene.Objects)
         {
@@ -195,12 +197,35 @@ internal sealed class PlayerGameWindow : GameWindow
 
             GL.UniformMatrix4(modelLocation, true, ref model);
             GL.Uniform4(colorLocation, 0.35f, 0.68f, 0.92f, 1f);
-            GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+
+            if (!string.IsNullOrWhiteSpace(obj.ModelPath))
+            {
+                var imported = GetImportedGpuModel(obj.ModelPath);
+                GL.BindVertexArray(imported.Vao);
+                GL.DrawArrays(PrimitiveType.Triangles, 0, imported.VertexCount);
+            }
+            else
+            {
+                GL.BindVertexArray(vao);
+                GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+            }
         }
 
         GL.BindVertexArray(0);
         SwapBuffers();
     }
+
+    protected override void OnUnload()
+    {
+        foreach (var model in importedModels.Values)
+        {
+            GL.DeleteVertexArray(model.Vao);
+            GL.DeleteBuffer(model.Vbo);
+        }
+        importedModels.Clear();
+        base.OnUnload();
+    }
+
 
     private void LoadScene()
     {
@@ -273,6 +298,33 @@ internal sealed class PlayerGameWindow : GameWindow
                 Console.WriteLine($"Script compile/load failed ({obj.Name}): {ex.GetBaseException().Message}");
             }
         }
+    }
+
+    private GpuModel GetImportedGpuModel(string relativePath)
+    {
+        string fullPath = Path.GetFullPath(Path.Combine(assetsDirectory, relativePath));
+        string assetsRoot = Path.GetFullPath(assetsDirectory) + Path.DirectorySeparatorChar;
+        if (!fullPath.StartsWith(assetsRoot, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Model path is outside the Assets folder.");
+
+        if (importedModels.TryGetValue(fullPath, out var cached))
+            return cached;
+
+        float[] vertices = ObjMeshLoader.LoadTrianglePositions(fullPath);
+        int meshVao = GL.GenVertexArray();
+        int meshVbo = GL.GenBuffer();
+        GL.BindVertexArray(meshVao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, meshVbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, vertices.Length * sizeof(float), vertices, BufferUsageHint.StaticDraw);
+        GL.EnableVertexAttribArray(0);
+        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+        GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+
+        var loaded = new GpuModel(meshVao, meshVbo, vertices.Length / 3);
+        importedModels.Add(fullPath, loaded);
+        Console.WriteLine($"Loaded model {Path.GetFileName(fullPath)} ({loaded.VertexCount / 3} triangles).");
+        return loaded;
     }
 
     private static Assembly CompileScript(string sourcePath)
