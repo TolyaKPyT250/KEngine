@@ -213,36 +213,34 @@ public sealed class EditorWindow : GameWindow
 
         lastMouse = MouseState.Position;
 
-        if (sceneViewHovered)
-        {
+        if (sceneViewHovered && !flyLook)
             distance = Math.Clamp(distance - MouseState.ScrollDelta.Y * 0.5f, 2f, 100f);
 
-            if (flyLook && deltaTime > 0f)
+        if (flyLook && deltaTime > 0f)
+        {
+            float cosPitch = MathF.Cos(pitch);
+            var outward = new Vector3(
+                cosPitch * MathF.Sin(yaw),
+                MathF.Sin(pitch),
+                cosPitch * MathF.Cos(yaw));
+
+            var forward = -Vector3.Normalize(outward);
+            var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+            var movement = Vector3.Zero;
+
+            if (KeyboardState.IsKeyDown(Keys.W)) movement += forward;
+            if (KeyboardState.IsKeyDown(Keys.S)) movement -= forward;
+            if (KeyboardState.IsKeyDown(Keys.D)) movement += right;
+            if (KeyboardState.IsKeyDown(Keys.A)) movement -= right;
+            if (KeyboardState.IsKeyDown(Keys.E)) movement += Vector3.UnitY;
+            if (KeyboardState.IsKeyDown(Keys.Q)) movement -= Vector3.UnitY;
+
+            if (movement.LengthSquared() > 0f)
             {
-                float cosPitch = MathF.Cos(pitch);
-                var outward = new Vector3(
-                    cosPitch * MathF.Sin(yaw),
-                    MathF.Sin(pitch),
-                    cosPitch * MathF.Cos(yaw));
-
-                var forward = -Vector3.Normalize(outward);
-                var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
-                var movement = Vector3.Zero;
-
-                if (KeyboardState.IsKeyDown(Keys.W)) movement += forward;
-                if (KeyboardState.IsKeyDown(Keys.S)) movement -= forward;
-                if (KeyboardState.IsKeyDown(Keys.D)) movement += right;
-                if (KeyboardState.IsKeyDown(Keys.A)) movement -= right;
-                if (KeyboardState.IsKeyDown(Keys.E)) movement += Vector3.UnitY;
-                if (KeyboardState.IsKeyDown(Keys.Q)) movement -= Vector3.UnitY;
-
-                if (movement.LengthSquared() > 0f)
-                {
-                    movement = Vector3.Normalize(movement);
-                    float speed = KeyboardState.IsKeyDown(Keys.LeftShift) ||
-                                  KeyboardState.IsKeyDown(Keys.RightShift) ? 24f : 8f;
-                    cameraTarget += movement * speed * deltaTime;
-                }
+                movement = Vector3.Normalize(movement);
+                float speed = KeyboardState.IsKeyDown(Keys.LeftShift) ||
+                              KeyboardState.IsKeyDown(Keys.RightShift) ? 24f : 8f;
+                cameraTarget += movement * speed * deltaTime;
             }
         }
     }
