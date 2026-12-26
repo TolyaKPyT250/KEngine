@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using ImGuiNET;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
@@ -23,6 +24,7 @@ public sealed class SceneObject
     public Vector3 Rotation { get; set; } = Vector3.Zero;
     public Vector3 Scale { get; set; } = Vector3.One;
     public string ScriptPath { get; set; } = "";
+    public string ModelPath { get; set; } = "";
 }
 
 public sealed class SceneDocument
@@ -42,6 +44,8 @@ public static class Program
 
 public sealed class EditorWindow : GameWindow
 {
+    private sealed record GpuModel(int Vao, int Vbo, int VertexCount);
+
     private SceneDocument scene = new();
     private Guid? selectedId;
     private bool playing;
@@ -57,6 +61,8 @@ public sealed class EditorWindow : GameWindow
     private bool sceneCoverageMeasured;
     private string sceneDiagnostic = "Scene renderer not initialized";
     private int modelLocation, viewLocation, projectionLocation, colorLocation;
+    private int cameraLineVao, cameraLineVbo, cameraLineVertexCount;
+    private readonly Dictionary<string, GpuModel> importedModels = new(StringComparer.OrdinalIgnoreCase);
     private float yaw = -0.65f, pitch = 0.35f, distance = 8f;
     private Vector3 cameraTarget = Vector3.Zero;
     private OpenTK.Mathematics.Vector2 lastMouse;
@@ -64,6 +70,17 @@ public sealed class EditorWindow : GameWindow
     private bool sceneViewHovered;
     private bool cursorCaptured;
     private bool blockFlyCaptureUntilRelease;
+    private bool scriptCreatePopupOpen;
+    private Guid? scriptCreateTargetId;
+    private string scriptNameInput = "NewBehaviour";
+    private string scriptCreateError = "";
+    private bool showScriptEditor;
+    private string scriptEditorPath = "";
+    private string scriptEditorContent = "";
+    private bool scriptEditorDirty;
+    private string modelImportPath = "";
+    private string modelImportError = "";
+    private bool modelImportPopupOpen;
     private Process? gameProcess;
     private Process? buildProcess;
     private readonly ConcurrentQueue<string> pendingBuildOutput = new();
