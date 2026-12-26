@@ -365,10 +365,38 @@ public sealed class EditorWindow : GameWindow
 
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFramebuffer);
         GL.ReadBuffer(ReadBufferMode.ColorAttachment0);
-        byte[] centerPixel = new byte[4];
-        GL.ReadPixels(width / 2, height / 2, 1, 1, PixelFormat.Rgba, PixelType.UnsignedByte, centerPixel);
+
+        // Read the whole target, not just its center: this tells us whether any
+        // fragments from the cube reached the color attachment.
+        byte[] pixels = new byte[checked(width * height * 4)];
+        GL.ReadPixels(0, 0, width, height, PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
         var readError = GL.GetError();
-        sceneDiagnostic = $"FBO OK {width}x{height} | objects: {instanceCount} | upload: {uploadError} | draw: {drawError} | pixel: ({centerPixel[0]},{centerPixel[1]},{centerPixel[2]},{centerPixel[3]}) | read: {readError}";
+
+        const int clearR = 27, clearG = 29, clearB = 34;
+        int changedPixels = 0;
+        int minX = width, minY = height, maxX = -1, maxY = -1;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int p = (y * width + x) * 4;
+                bool differsFromClear =
+                    Math.Abs(pixels[p] - clearR) > 3 ||
+                    Math.Abs(pixels[p + 1] - clearG) > 3 ||
+                    Math.Abs(pixels[p + 2] - clearB) > 3;
+                if (!differsFromClear) continue;
+                changedPixels++;
+                minX = Math.Min(minX, x); minY = Math.Min(minY, y);
+                maxX = Math.Max(maxX, x); maxY = Math.Max(maxY, y);
+            }
+        }
+
+        int a0 = GL.GetAttribLocation(shader, "aPos");
+        int a1 = GL.GetAttribLocation(shader, "iPosition");
+        int a2 = GL.GetAttribLocation(shader, "iRotation");
+        int a3 = GL.GetAttribLocation(shader, "iScale");
+        int a4 = GL.GetAttribLocation(shader, "iColor");
+        sceneDiagnostic = $"FBO OK {width}x{height} | objects: {instanceCount} | pixels: {changedPixels} | bounds: [{minX},{minY}]-[{maxX},{maxY}] | attrs: {a0},{a1},{a2},{a3},{a4} | upload: {uploadError} | draw: {drawError} | read: {readError}";
         if (drawError != OpenTK.Graphics.OpenGL4.ErrorCode.NoError)
             Log($"OpenGL draw error: {drawError}");
         if (uploadError != OpenTK.Graphics.OpenGL4.ErrorCode.NoError)
