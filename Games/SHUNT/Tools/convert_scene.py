@@ -47,7 +47,7 @@ def euler_from_quat(q):
     sinp = 2*(w*y - z*x)
     siny = 2*(w*z + x*y); cosy = 1 - 2*(y*y + z*z)
     pitch = math.copysign(math.pi/2, sinp) if abs(sinp) >= 1 else math.asin(sinp)
-    return [math.degrees(math.atan2(siny, cosy)), math.degrees(pitch), math.degrees(math.atan2(sinr, cosr))]
+    return [math.degrees(math.atan2(sinr, cosr)), math.degrees(pitch), math.degrees(math.atan2(siny, cosy))]
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
@@ -98,15 +98,14 @@ def main() -> int:
         else:
             visible = True
         components = set(src.get("components", []))
-        if "Transform" in components and len(components) == 1:
-            # Empty transforms are still retained as hierarchy nodes.
-            kind = "Empty"
-        elif "Camera" in components:
+        if "Camera" in components:
             kind = "Camera"
         elif "Light" in components:
             kind = "Light"
-        else:
+        elif components.intersection({"MeshRenderer", "MeshFilter", "SkinnedMeshRenderer"}):
             kind = "Cube"
+        else:
+            kind = "Empty"
 
         pos, rot, scale = world(src)
         render = src.get("renderData") or {}
@@ -122,7 +121,7 @@ def main() -> int:
                 skipped_meshes[src.get("name", "unnamed")] = skipped_meshes.get(src.get("name", "unnamed"), 0) + 1
         if model_path:
             kind = "Model"
-        elif "MeshRenderer" in components or "MeshFilter" in components:
+        elif components.intersection({"MeshRenderer", "MeshFilter", "SkinnedMeshRenderer"}):
             kind = "Cube"
 
         collidable = bool(components.intersection({"BoxCollider", "MeshCollider", "CapsuleCollider", "SphereCollider", "CharacterController"}))
