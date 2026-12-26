@@ -279,7 +279,7 @@ public sealed class ShuntGameController : IKEngineScript
             return;
 
         var direction = ForwardFromRotation(camera.Rotation);
-        var hit = context.Raycast(camera.Position, direction, 3.2f, camera);
+        var hit = context.Raycast(camera.Position, direction, 3.2f, player);
         if (hit is null || string.IsNullOrWhiteSpace(hit.Object.InteractionType))
         {
             currentInteraction = "";
@@ -288,9 +288,9 @@ public sealed class ShuntGameController : IKEngineScript
         }
 
         currentInteraction = hit.Object.Id.ToString();
-        string text = string.IsNullOrWhiteSpace(hit.Object.InteractionText)
-            ? "Interact"
-            : hit.Object.InteractionText;
+        string text = !string.IsNullOrWhiteSpace(hit.Object.InteractionPrompt)
+            ? hit.Object.InteractionPrompt
+            : string.IsNullOrWhiteSpace(hit.Object.InteractionText) ? "Interact" : hit.Object.InteractionText;
         context.Hud.InteractionPrompt = $"[E] {text}";
     }
 
@@ -299,7 +299,7 @@ public sealed class ShuntGameController : IKEngineScript
         if (camera is null || player is null)
             return;
 
-        var hit = context.Raycast(camera.Position, ForwardFromRotation(camera.Rotation), 3.2f, camera);
+        var hit = context.Raycast(camera.Position, ForwardFromRotation(camera.Rotation), 3.2f, player);
         var target = hit?.Object;
         if (target is null || string.IsNullOrWhiteSpace(target.InteractionType))
             return;
@@ -447,7 +447,7 @@ public sealed class ShuntGameController : IKEngineScript
                 PowerRestored = powerRestored,
                 CollectedItems = collectedItems.ToList()
             };
-            File.WriteAllText(savePath, JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(savePath, JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true, IncludeFields = true }));
             context.Log("Saved SHUNT progress to " + savePath);
         }
         catch (Exception ex)
@@ -464,7 +464,7 @@ public sealed class ShuntGameController : IKEngineScript
 
         try
         {
-            var data = JsonSerializer.Deserialize<SaveData>(File.ReadAllText(savePath));
+            var data = JsonSerializer.Deserialize<SaveData>(File.ReadAllText(savePath), new JsonSerializerOptions { IncludeFields = true });
             if (data is null)
                 return;
 
