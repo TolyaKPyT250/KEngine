@@ -16,7 +16,7 @@ namespace KEngine
 
         private Vector2i centerMouse;
         private float mouseSensitivity = 0.002f;
-        private float speed = 0.1f;
+        private const float MoveSpeed = 6.0f; // единиц в секунду
 
         public bool InvertMouseX { get; set; } = false;
         public bool InvertMouseY { get; set; } = false;
@@ -34,8 +34,11 @@ namespace KEngine
             UpdateViewMatrix();
         }
 
-        public void Update(RenderWindow window)
+        public void Update(RenderWindow window, float deltaTime)
         {
+            // Ограничиваем скачок времени после паузы/подвисания окна.
+            float dt = Math.Clamp(deltaTime, 0f, 0.1f);
+
             // --- Управление мышью ---
             Vector2i mousePos = Mouse.GetPosition(window);
             float dx = mousePos.X - centerMouse.X;
@@ -87,11 +90,11 @@ namespace KEngine
 
             if (moveDir != Vector3.Zero)
             {
-                Position += Vector3.Normalize(moveDir) * speed;
+                Position += Vector3.Normalize(moveDir) * MoveSpeed * dt;
             }
 
-            if (Keyboard.IsKeyPressed(Keyboard.Key.Space)) Position += Vector3.UnitY * speed;
-            if (Keyboard.IsKeyPressed(Keyboard.Key.LControl)) Position -= Vector3.UnitY * speed;
+            if (Keyboard.IsKeyPressed(Keyboard.Key.Space)) Position += Vector3.UnitY * MoveSpeed * dt;
+            if (Keyboard.IsKeyPressed(Keyboard.Key.LControl)) Position -= Vector3.UnitY * MoveSpeed * dt;
 
             // --- Обновление матрицы вида ---
             UpdateViewMatrix();
