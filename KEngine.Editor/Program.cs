@@ -1,0 +1,371 @@
+using System.Numerics;
+using System.Text.Json;
+using ImGuiNET;
+using OpenTK.Graphics.OpenGL4;
+using OpenTK.Mathematics;
+using OpenTK.Windowing.Common;
+using OpenTK.Windowing.Desktop;
+using OpenTK.Windowing.GraphicsLibraryFramework;
+using Vector2 = System.Numerics.Vector2;
+using Vector3 = System.Numerics.Vector3;
+using Vector4 = System.Numerics.Vector4;
+
+namespace KEngine.Editor;
+
+public sealed class SceneObject
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "GameObject";
+    public string Type { get; set; } = "Cube";
+    public Vector3 Position { get; set; } = Vector3.Zero;
+    public Vector3 Rotation { get; set; } = Vector3.Zero;
+    public Vector3 Scale { get; set; } = Vector3.One;
+}
+
+public sealed class SceneDocument
+{
+    public string Name { get; set; } = "Main Scene";
+    public List<SceneObject> Objects { get; set; } = new();
+}
+
+public static class Program
+{
+    public static void Main(string[] args)
+    {
+        using var editor = new EditorWindow();
+        editor.Run();
+    }
+}
+
+public sealed class EditorWindow : GameWindow
+{
+    private SceneDocument scene = new();
+    private Guid? selectedId;
+    private bool playing;
+    private bool showConsole = true;
+    private bool showProject = true;
+    private string status = "Ready";
+    private readonly string scenePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Assets", "Scenes", "MainScene.json"));
+    private ImGuiController? gui;
+    private int shader, vao, vbo, ebo;
+    private int modelLocation, viewLocation, projectionLocation, colorLocation;
+    private float yaw = -0.65f, pitch = 0.35f, distance = 8f;
+    private OpenTK.Mathematics.Vector2 lastMouse;
+    private bool orbiting;
+    private readonly List<string> log = new() { "KEngine Editor started.", "Create objects from the GameObject menu." };
+
+    public EditorWindow() : base(GameWindowSettings.Default,
+        new NativeWindowSettings { Title = "KEngine Editor", ClientSize = new Vector2i(1440, 900), APIVersion = new Version(3, 3), Profile = ContextProfile.Core }) { }
+
+    protected override void OnLoad()
+    {
+        base.OnLoad();
+        GL.ClearColor(0.105f, 0.115f, 0.135f, 1f);
+        GL.Enable(EnableCap.DepthTest);
+        CreateCubeBuffers();
+        CreateShader();
+        gui = new ImGuiController(ClientSize.X, ClientSize.Y);
+        Directory.CreateDirectory(Path.GetDirectoryName(scenePath)!);
+        if (File.Exists(scenePath)) LoadScene(scenePath);
+        else
+        {
+            scene.Objects.Add(new SceneObject { Name = "Main Camera", Type = "Camera", Position = new Vector3(0, 1, 5) });
+            scene.Objects.Add(new SceneObject { Name = "Directional Light", Type = "Light", Position = new Vector3(2, 4, 2) });
+            scene.Objects.Add(new SceneObject { Name = "Cube", Type = "Cube" });
+            selectedId = scene.Objects.Last().Id;
+        }
+    }
+
+    protected override void OnResize(ResizeEventArgs e)
+    {
+        base.OnResize(e);
+        GL.Viewport(0, 0, e.Width, e.Height);
+        gui?.WindowResized(e.Width, e.Height);
+    }
+
+    protected override void OnUpdateFrame(FrameEventArgs args)
+    {
+        base.OnUpdateFrame(args);
+        if (KeyboardState.IsKeyPressed(Keys.Escape)) orbiting = false;
+        if (KeyboardState.IsKeyDown(Keys.LeftControl) && KeyboardState.IsKeyPressed(Keys.S)) SaveScene();
+        if (MouseState.IsButtonPressed(MouseButton.Middle)) { orbiting = true; lastMouse = MouseState.Position; }
+        if (MouseState.IsButtonReleased(MouseButton.Middle)) orbiting = false;
+        if (orbiting)
+        {
+            var delta = MouseState.Position - lastMouse;
+            yaw += delta.X * 0.006f;
+            pitch = Math.Clamp(pitch - delta.Y * 0.006f, -1.45f, 1.45f);
+        }
+        lastMouse = MouseState.Position;
+        distance = Math.Clamp(distance - MouseState.Scroll.Y * 0.5f, 2f, 40f);
+    }
+
+    protected override void OnRenderFrame(FrameEventArgs args)
+    {
+        base.OnRenderFrame(args);
+        GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        RenderScene();
+        gui!.Update(this, (float)args.Time);
+        DrawEditorUI();
+        gui.Render();
+        SwapBuffers();
+    }
+
+    private void DrawEditorUI()
+    {
+        ImGui.DockSpaceOverViewport(0, ImGui.GetMainViewport());
+        if (ImGui.BeginMainMenuBar())
+        {
+            if (ImGui.BeginMenu("File"))
+            {
+                if (ImGui.MenuItem("New Scene")) NewScene();
+                if (ImGui.MenuItem("Save Scene", "Ctrl+S")) SaveScene();
+                if (ImGui.MenuItem("Load Scene")) LoadScene(scenePath);
+                ImGui.Separator();
+                if (ImGui.MenuItem("Exit")) Close();
+                ImGui.EndMenu();
+            }
+            if (ImGui.BeginMenu("GameObject"))
+            {
+                if (ImGui.MenuItem("Create Empty")) AddObject("Empty");
+                if (ImGui.MenuItem("3D Object / Cube")) AddObject("Cube");
+                if (ImGui.MenuItem("3D Object / Sphere")) AddObject("Sphere");
+                if (ImGui.MenuItem("Camera")) AddObject("Camera");
+                if (ImGui.MenuItem("Directional Light")) AddObject("Light");
+                ImGui.EndMenu();
+            }
+            if (ImGui.BeginMenu("Window"))
+            {
+                ImGui.MenuItem("Project", null, ref showProject);
+                ImGui.MenuItem("Console", null, ref showConsole);
+                ImGui.EndMenu();
+            }
+            ImGui.EndMainMenuBar();
+        }
+
+        ImGui.Begin("Toolbar", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoScrollbar);
+        if (ImGui.Button("▶ Play")) { playing = !playing; Log(playing ? "Play mode started." : "Play mode stopped."); }
+        ImGui.SameLine();
+        if (ImGui.Button("Ⅱ Pause")) Log("Pause is reserved for the next milestone.");
+        ImGui.SameLine();
+        if (ImGui.Button("■ Stop")) { playing = false; Log("Play mode stopped."); }
+        ImGui.SameLine(); ImGui.TextDisabled("|  " + (playing ? "PLAYING" : "EDITING") + "  |  " + scene.Name);
+        ImGui.End();
+
+        ImGui.Begin("Hierarchy");
+        if (ImGui.Button("+ Create")) ImGui.OpenPopup("create-object");
+        if (ImGui.BeginPopup("create-object"))
+        {
+            foreach (var type in new[] { "Empty", "Cube", "Sphere", "Camera", "Light" })
+                if (ImGui.MenuItem(type)) AddObject(type);
+            ImGui.EndPopup();
+        }
+        ImGui.Separator();
+        foreach (var obj in scene.Objects)
+        {
+            bool selected = selectedId == obj.Id;
+            if (ImGui.Selectable($"{IconFor(obj.Type)}  {obj.Name}##{obj.Id}", selected)) selectedId = obj.Id;
+        }
+        ImGui.End();
+
+        ImGui.Begin("Inspector");
+        var selected = scene.Objects.FirstOrDefault(o => o.Id == selectedId);
+        if (selected == null) ImGui.TextDisabled("Select an object in the Hierarchy.");
+        else
+        {
+            ImGui.Text(selected.Name); ImGui.SameLine(); ImGui.TextDisabled("(" + selected.Type + ")");
+            ImGui.Separator();
+            var name = selected.Name;
+            if (ImGui.InputText("Name", ref name, 128)) selected.Name = name;
+            ImGui.Separator();
+            ImGui.Text("Transform");
+            var p = selected.Position;
+            if (ImGui.DragFloat3("Position", ref p, 0.05f)) selected.Position = p;
+            var r = selected.Rotation;
+            if (ImGui.DragFloat3("Rotation", ref r, 0.5f)) selected.Rotation = r;
+            var s = selected.Scale;
+            if (ImGui.DragFloat3("Scale", ref s, 0.05f, 0.01f, 100f)) selected.Scale = s;
+            ImGui.Separator();
+            ImGui.Text("Components");
+            ImGui.TextDisabled("Transform (built-in)");
+            if (selected.Type is "Cube" or "Sphere") ImGui.TextDisabled("Mesh Renderer (built-in placeholder)");
+            if (ImGui.Button("Remove Object")) { scene.Objects.Remove(selected); selectedId = scene.Objects.FirstOrDefault()?.Id; }
+        }
+        ImGui.End();
+
+        ImGui.Begin("Scene View", ImGuiWindowFlags.NoBackground);
+        ImGui.TextDisabled("MMB: orbit   |   Scroll: zoom   |   Select objects in Hierarchy");
+        ImGui.End();
+
+        if (showProject)
+        {
+            ImGui.Begin("Project");
+            ImGui.Text("Assets");
+            if (ImGui.TreeNode("Scenes"))
+            {
+                if (ImGui.Selectable("MainScene.json")) LoadScene(scenePath);
+                ImGui.TreePop();
+            }
+            if (ImGui.TreeNode("Models")) { ImGui.TextDisabled("Drop .obj assets here (importer coming next)."); ImGui.TreePop(); }
+            if (ImGui.TreeNode("Materials")) { ImGui.TextDisabled("Material assets coming next."); ImGui.TreePop(); }
+            ImGui.End();
+        }
+        if (showConsole)
+        {
+            ImGui.Begin("Console");
+            foreach (var line in log.TakeLast(100)) ImGui.TextUnformatted(line);
+            ImGui.End();
+        }
+        ImGui.SetNextWindowPos(new Vector2(8, ClientSize.Y - 26), ImGuiCond.Always);
+        ImGui.SetNextWindowSize(new Vector2(ClientSize.X - 16, 20), ImGuiCond.Always);
+        ImGui.Begin("Status", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings);
+        ImGui.TextDisabled(status + $"    Objects: {scene.Objects.Count}    FPS: {1f / Math.Max((float)ImGui.GetIO().DeltaTime, 0.0001f):F0}");
+        ImGui.End();
+    }
+
+    private void RenderScene()
+    {
+        var eye = new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
+        var view = Matrix4.LookAt(new OpenTK.Mathematics.Vector3(eye.X, eye.Y, eye.Z), OpenTK.Mathematics.Vector3.Zero, OpenTK.Mathematics.Vector3.UnitY);
+        var projection = Matrix4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(60), Math.Max(1f, (float)ClientSize.X / ClientSize.Y), 0.1f, 500f);
+        GL.UseProgram(shader);
+        GL.UniformMatrix4(viewLocation, false, ref view);
+        GL.UniformMatrix4(projectionLocation, false, ref projection);
+        GL.BindVertexArray(vao);
+        foreach (var obj in scene.Objects)
+        {
+            if (obj.Type is "Camera" or "Light" or "Empty") continue;
+            var model = Matrix4.CreateScale(obj.Scale.X, obj.Scale.Y, obj.Scale.Z) *
+                        Matrix4.CreateRotationX(MathHelper.DegreesToRadians(obj.Rotation.X)) *
+                        Matrix4.CreateRotationY(MathHelper.DegreesToRadians(obj.Rotation.Y)) *
+                        Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(obj.Rotation.Z)) *
+                        Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z);
+            GL.UniformMatrix4(modelLocation, false, ref model);
+            var color = selectedId == obj.Id ? new Vector4(1f, 0.67f, 0.18f, 1f) : new Vector4(0.35f, 0.65f, 0.9f, 1f);
+            GL.Uniform4(colorLocation, color.X, color.Y, color.Z, color.W);
+            GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, 0);
+        }
+        GL.BindVertexArray(0);
+    }
+
+    private void AddObject(string type)
+    {
+        var count = scene.Objects.Count(o => o.Type == type) + 1;
+        var obj = new SceneObject { Name = type == "Light" ? "Directional Light" : type == "Camera" ? "Camera" : $"{type} {count}", Type = type, Position = new Vector3(count - 1, 0, 0) };
+        scene.Objects.Add(obj); selectedId = obj.Id; status = $"Created {obj.Name}"; Log(status);
+    }
+
+    private void NewScene() { scene = new SceneDocument(); selectedId = null; status = "New scene"; Log(status); }
+    private void SaveScene()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(scenePath)!);
+        File.WriteAllText(scenePath, JsonSerializer.Serialize(scene, new JsonSerializerOptions { WriteIndented = true }));
+        status = "Saved " + scenePath; Log(status);
+    }
+    private void LoadScene(string path)
+    {
+        if (!File.Exists(path)) { status = "Scene file not found: " + path; Log(status); return; }
+        try { scene = JsonSerializer.Deserialize<SceneDocument>(File.ReadAllText(path)) ?? new SceneDocument(); selectedId = scene.Objects.FirstOrDefault()?.Id; status = "Loaded " + path; Log(status); }
+        catch (Exception ex) { status = "Load failed: " + ex.Message; Log(status); }
+    }
+    private void Log(string message) { log.Add($"[{DateTime.Now:HH:mm:ss}] {message}"); }
+    private static string IconFor(string type) => type switch { "Camera" => "◉", "Light" => "☼", "Cube" => "▣", "Sphere" => "●", _ => "◇" };
+
+    private void CreateCubeBuffers()
+    {
+        float[] vertices = {
+            -0.5f,-0.5f,-0.5f,  0.5f,-0.5f,-0.5f,  0.5f,0.5f,-0.5f, -0.5f,0.5f,-0.5f,
+            -0.5f,-0.5f,0.5f,   0.5f,-0.5f,0.5f,   0.5f,0.5f,0.5f,  -0.5f,0.5f,0.5f };
+        uint[] indices = { 0,1,2,2,3,0, 4,6,5,6,4,7, 0,4,5,5,1,0, 3,2,6,6,7,3, 1,5,6,6,2,1, 0,3,7,7,4,0 };
+        vao = GL.GenVertexArray(); vbo = GL.GenBuffer(); ebo = GL.GenBuffer();
+        GL.BindVertexArray(vao); GL.BindBuffer(BufferTarget.ArrayBuffer, vbo); GL.BufferData(BufferTarget.ArrayBuffer, vertices.Length * sizeof(float), vertices, BufferUsageHint.StaticDraw);
+        GL.BindBuffer(BufferTarget.ElementArrayBuffer, ebo); GL.BufferData(BufferTarget.ElementArrayBuffer, indices.Length * sizeof(uint), indices, BufferUsageHint.StaticDraw);
+        GL.EnableVertexAttribArray(0); GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+        GL.BindVertexArray(0);
+    }
+    private void CreateShader()
+    {
+        const string vs = "#version 330 core\nlayout(location=0) in vec3 aPos; uniform mat4 model; uniform mat4 view; uniform mat4 projection; void main(){gl_Position=projection*view*model*vec4(aPos,1.0);}";
+        const string fs = "#version 330 core\nout vec4 FragColor; uniform vec4 objectColor; void main(){FragColor=objectColor;}";
+        int v = GL.CreateShader(ShaderType.VertexShader); GL.ShaderSource(v, vs); GL.CompileShader(v); CheckShader(v);
+        int f = GL.CreateShader(ShaderType.FragmentShader); GL.ShaderSource(f, fs); GL.CompileShader(f); CheckShader(f);
+        shader = GL.CreateProgram(); GL.AttachShader(shader, v); GL.AttachShader(shader, f); GL.LinkProgram(shader);
+        GL.DeleteShader(v); GL.DeleteShader(f);
+        modelLocation = GL.GetUniformLocation(shader, "model"); viewLocation = GL.GetUniformLocation(shader, "view"); projectionLocation = GL.GetUniformLocation(shader, "projection"); colorLocation = GL.GetUniformLocation(shader, "objectColor");
+    }
+    private static void CheckShader(int id) { GL.GetShader(id, ShaderParameter.CompileStatus, out int ok); if (ok == 0) throw new Exception(GL.GetShaderInfoLog(id)); }
+}
+
+// Minimal ImGui.NET + OpenGL renderer/input backend for this editor.
+public sealed class ImGuiController
+{
+    private int vao, vbo, ebo, program, fontTexture;
+    private int locTexture, locProjection;
+    private int width, height;
+    public ImGuiController(int width, int height)
+    {
+        this.width = width; this.height = height;
+        ImGui.CreateContext(); ImGui.StyleColorsDark();
+        var io = ImGui.GetIO(); io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+        io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset;
+        io.DisplaySize = new Vector2(width, height); io.Fonts.AddFontDefault();
+        CreateDeviceObjects();
+        io.Fonts.GetTexDataAsRGBA32(out IntPtr pixels, out int w, out int h, out _);
+        fontTexture = GL.GenTexture(); GL.BindTexture(TextureTarget.Texture2D, fontTexture);
+        GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba, w, h, 0, PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+        io.Fonts.SetTexID((IntPtr)fontTexture); io.Fonts.ClearTexData();
+    }
+    public void WindowResized(int w, int h) { width = w; height = h; }
+    public void Update(EditorWindow window, float dt)
+    {
+        var io = ImGui.GetIO(); io.DisplaySize = new Vector2(width, height); io.DeltaTime = Math.Max(dt, 1f / 1000f);
+        var m = window.MouseState; io.MousePosition = new Vector2(m.X, m.Y);
+        io.MouseDown[0] = m.IsButtonDown(MouseButton.Left); io.MouseDown[1] = m.IsButtonDown(MouseButton.Right); io.MouseDown[2] = m.IsButtonDown(MouseButton.Middle);
+        io.MouseWheel = m.ScrollDelta.Y;
+        var k = window.KeyboardState;
+        io.AddKeyEvent(ImGuiKey.Tab, k.IsKeyDown(Keys.Tab)); io.AddKeyEvent(ImGuiKey.Enter, k.IsKeyDown(Keys.Enter)); io.AddKeyEvent(ImGuiKey.Escape, k.IsKeyDown(Keys.Escape));
+        io.AddKeyEvent(ImGuiKey.Backspace, k.IsKeyDown(Keys.Backspace)); io.AddKeyEvent(ImGuiKey.Delete, k.IsKeyDown(Keys.Delete));
+        io.AddKeyEvent(ImGuiKey.LeftCtrl, k.IsKeyDown(Keys.LeftControl)); io.AddKeyEvent(ImGuiKey.LeftShift, k.IsKeyDown(Keys.LeftShift));
+        if (k.IsKeyDown(Keys.LeftControl) && k.IsKeyPressed(Keys.S)) { }
+        ImGui.NewFrame();
+    }
+    public void Render() { ImGui.Render(); RenderDrawData(ImGui.GetDrawData()); }
+    private void CreateDeviceObjects()
+    {
+        const string vs = "#version 330 core\nuniform mat4 ProjMtx; layout(location=0) in vec2 Position; layout(location=1) in vec2 UV; layout(location=2) in vec4 Color; out vec2 Frag_UV; out vec4 Frag_Color; void main(){Frag_UV=UV;Frag_Color=Color;gl_Position=ProjMtx*vec4(Position,0,1);}";
+        const string fs = "#version 330 core\nuniform sampler2D Texture; in vec2 Frag_UV; in vec4 Frag_Color; out vec4 Out_Color; void main(){Out_Color=Frag_Color*texture(Texture,Frag_UV);}";
+        int v=GL.CreateShader(ShaderType.VertexShader); GL.ShaderSource(v,vs); GL.CompileShader(v);
+        int f=GL.CreateShader(ShaderType.FragmentShader); GL.ShaderSource(f,fs); GL.CompileShader(f);
+        program=GL.CreateProgram(); GL.AttachShader(program,v); GL.AttachShader(program,f); GL.LinkProgram(program); GL.DeleteShader(v); GL.DeleteShader(f);
+        locTexture=GL.GetUniformLocation(program,"Texture"); locProjection=GL.GetUniformLocation(program,"ProjMtx");
+        vao=GL.GenVertexArray(); vbo=GL.GenBuffer(); ebo=GL.GenBuffer(); GL.BindVertexArray(vao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer,vbo); GL.BindBuffer(BufferTarget.ElementArrayBuffer,ebo);
+        GL.EnableVertexAttribArray(0); GL.EnableVertexAttribArray(1); GL.EnableVertexAttribArray(2);
+        GL.VertexAttribPointer(0,2,VertexAttribPointerType.Float,false,20,0); GL.VertexAttribPointer(1,2,VertexAttribPointerType.Float,false,20,8); GL.VertexAttribPointer(2,4,VertexAttribPointerType.UnsignedByte,true,20,16);
+        GL.BindVertexArray(0);
+    }
+    private unsafe void RenderDrawData(ImDrawDataPtr draw)
+    {
+        if (draw.CmdListsCount == 0) return;
+        GL.Disable(EnableCap.DepthTest); GL.Enable(EnableCap.Blend); GL.BlendEquation(BlendEquationMode.FuncAdd); GL.BlendFunc(BlendingFactor.SrcAlpha,BlendingFactor.OneMinusSrcAlpha); GL.Disable(EnableCap.CullFace);
+        GL.Enable(EnableCap.ScissorTest); GL.ActiveTexture(TextureUnit.Texture0); GL.UseProgram(program); GL.Uniform1(locTexture,0);
+        var l=draw.DisplayPos; var r=new Vector2(l.X+draw.DisplaySize.X,l.Y+draw.DisplaySize.Y);
+        var proj=Matrix4.CreateOrthographicOffCenter(l.X,r.X,r.Y,l.Y,-1,1); GL.UniformMatrix4(locProjection,false,ref proj);
+        GL.BindVertexArray(vao);
+        for(int n=0;n<draw.CmdListsCount;n++)
+        {
+            var list=draw.CmdLists[n]; GL.BindBuffer(BufferTarget.ArrayBuffer,vbo); GL.BufferData(BufferTarget.ArrayBuffer,list.VtxBuffer.Size*sizeof(ImDrawVert),list.VtxBuffer.Data,BufferUsageHint.StreamDraw);
+            GL.BindBuffer(BufferTarget.ElementArrayBuffer,ebo); GL.BufferData(BufferTarget.ElementArrayBuffer,list.IdxBuffer.Size*sizeof(ushort),list.IdxBuffer.Data,BufferUsageHint.StreamDraw);
+            for(int cmdi=0;cmdi<list.CmdBuffer.Size;cmdi++)
+            {
+                var cmd=list.CmdBuffer[cmdi]; if(cmd.UserCallback!=IntPtr.Zero) continue;
+                var clip=cmd.ClipRect; GL.Scissor((int)(clip.X-l.X),(int)(height-(clip.W-l.Y)),(int)(clip.Z-clip.X),(int)(clip.W-clip.Y));
+                GL.BindTexture(TextureTarget.Texture2D,(int)cmd.TextureId);
+                GL.DrawElementsBaseVertex(PrimitiveType.Triangles,(int)cmd.ElemCount,DrawElementsType.UnsignedShort,(IntPtr)(cmd.IdxOffset*sizeof(ushort)),(int)cmd.VtxOffset);
+            }
+        }
+        GL.Disable(EnableCap.ScissorTest); GL.Enable(EnableCap.DepthTest); GL.BindVertexArray(0);
+    }
+}

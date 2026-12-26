@@ -1,0 +1,8 @@
+{
+  "Name": "Main Scene",
+  "Objects": [
+    { "Id": "c01d6cc6-6b15-44e1-a7df-48bba1b50c10", "Name": "Main Camera", "Type": "Camera", "Position": { "X": 0, "Y": 1, "Z": 5 }, "Rotation": { "X": 0, "Y": 0, "Z": 0 }, "Scale": { "X": 1, "Y": 1, "Z": 1 } },
+    { "Id": "c01d6cc6-6b15-44e1-a7df-48bba1b50c11", "Name": "Directional Light", "Type": "Light", "Position": { "X": 2, "Y": 4, "Z": 2 }, "Rotation": { "X": 0, "Y": 0, "Z": 0 }, "Scale": { "X": 1, "Y": 1, "Z": 1 } },
+    { "Id": "c01d6cc6-6b15-44e1-a7df-48bba1b50c12", "Name": "Cube", "Type": "Cube", "Position": { "X": 0, "Y": 0, "Z": 0 }, "Rotation": { "X": 0, "Y": 0, "Z": 0 }, "Scale": { "X": 1, "Y": 1, "Z": 1 } }
+  ]
+}

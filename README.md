@@ -1,0 +1,29 @@
+# KEngine
+
+KEngine is a work-in-progress 3D engine. The original software rasterizer project is preserved in `KEngine/`. A new editor prototype is added in `KEngine.Editor/`.
+
+## Run the editor
+
+Requirements: Windows/Linux with an OpenGL 3.3-capable graphics driver and .NET 8 SDK.
+
+```bash
+dotnet restore KEngine.sln
+dotnet run --project KEngine.Editor/KEngine.Editor.csproj
+```
+
+## Current editor prototype
+
+- OpenGL 3.3 viewport rendering
+- ImGui-based editor panels: Hierarchy, Inspector, Project, Console
+- Create Empty, Cube, Sphere placeholder, Camera and Light objects
+- Select objects and edit Name / Position / Rotation / Scale
+- Save and load JSON scenes (`Assets/Scenes/MainScene.json`)
+- Basic Play / Stop state
+- Scene orbit with middle mouse button and zoom with mouse wheel
+
+This is the first editor milestone, not yet a production-ready engine. Sphere rendering, asset import, component scripting, physics, materials, game camera, play-mode isolation and standalone builds are planned follow-up milestones.
+
+## Project layout
+
+- `KEngine/` — original KEngine prototype; retained for reference and backwards compatibility.
+- `KEngine.Editor/` — new OpenGL editor prototype.
