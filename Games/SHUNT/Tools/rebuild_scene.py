@@ -34,6 +34,10 @@ def scalar(text: str, key: str, default: str = "") -> str:
     match = re.search(rf"(?m)^\s*{re.escape(key)}:\s*(.*?)\s*$", text)
     return match.group(1).strip().strip('"\'') if match else default
 
+def reference_id(text: str, key: str, default: int = 0) -> int:
+    match = re.search(rf"(?m)^\s*{re.escape(key)}:\s*\{{fileID:\s*(-?\d+)", text)
+    return int(match.group(1)) if match else default
+
 def vector(text: str, key: str, default: tuple[float, float, float]) -> list[float]:
     match = re.search(rf"(?m)^\s*{re.escape(key)}:\s*({{[^}}]+}})", text)
     if not match:
@@ -105,8 +109,8 @@ def main() -> int:
                 "componentFileIds": component_ids,
             }
         elif class_id in (4, 224):
-            owner = int(scalar(body, "m_GameObject", "0") or 0)
-            parent = int(scalar(body, "m_Father", "0") or 0)
+            owner = reference_id(body, "m_GameObject")
+            parent = reference_id(body, "m_Father")
             children_match = re.search(r"(?ms)^\s*m_Children:\s*(?:\[(.*?)\]|\n((?:\s+-\s*\{fileID:\s*-?\d+\}\s*\n?)+))", body)
             children_text = (children_match.group(1) or "") + (children_match.group(2) or "") if children_match else ""
             children = [int(x) for x in re.findall(r"fileID:\s*(-?\d+)", children_text)]
@@ -149,11 +153,7 @@ def main() -> int:
     for class_id, file_id, body in docs:
         if class_id in (1, 4, 224, 1001, 157, 196, 29, 104):
             continue
-        owner_text = scalar(body, "m_GameObject", "0")
-        try:
-            owner = int(owner_text or 0)
-        except ValueError:
-            owner = 0
+        owner = reference_id(body, "m_GameObject")
         if owner in component_types:
             component_types[owner].append(CLASS_NAMES.get(class_id, f"UnityClass_{class_id}"))
         for guid in GUID_RE.findall(body):
