@@ -819,10 +819,10 @@ internal sealed class PlayerGameWindow : GameWindow
 
     private void CreateShader()
     {
-        const string vs = "#version 330 core\\n" +
+        const string vs = "#version 330 core\n" +
             "layout(location=0) in vec3 aPos; uniform mat4 model; uniform mat4 view; uniform mat4 projection; out vec3 vWorldPos; " +
             "void main(){ vec4 worldPos = vec4(aPos, 1.0) * model; vWorldPos = worldPos.xyz; gl_Position = worldPos * view * projection; }";
-        const string fs = "#version 330 core\\n" +
+        const string fs = "#version 330 core\n" +
             "in vec3 vWorldPos; uniform vec4 objectColor; uniform vec3 lightPosition; uniform vec3 lightDirection; " +
             "uniform vec3 lightColor; uniform float lightRange; uniform float lightInnerCutoff; uniform float lightOuterCutoff; " +
             "uniform float lightIntensity; uniform int lightEnabled; out vec4 FragColor; " +
