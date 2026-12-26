@@ -18,6 +18,7 @@ namespace KEngine.Player;
 public sealed class SceneObject
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? ParentId { get; set; }
     public string Name { get; set; } = "GameObject";
     public string Type { get; set; } = "Cube";
     public NVector3 Position { get; set; } = NVector3.Zero;
