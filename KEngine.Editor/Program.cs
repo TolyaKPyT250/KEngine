@@ -104,7 +104,7 @@ public sealed class EditorWindow : GameWindow
         CreateCubeBuffers();
         CreateShader();
         gui = new ImGuiController(ClientSize.X, ClientSize.Y);
-        TextInput += OnTextInput;
+        TextInput += HandleTextInput;
         Directory.CreateDirectory(Path.GetDirectoryName(scenePath)!);
         if (File.Exists(scenePath)) LoadScene(scenePath);
         else
@@ -123,7 +123,7 @@ public sealed class EditorWindow : GameWindow
         gui?.WindowResized(e.Width, e.Height);
     }
 
-    private void OnTextInput(TextInputEventArgs e)
+    private void HandleTextInput(TextInputEventArgs e)
     {
         if (e.Unicode == '\t')
             return;
@@ -279,7 +279,7 @@ public sealed class EditorWindow : GameWindow
 
     protected override void OnUnload()
     {
-        TextInput -= OnTextInput;
+        TextInput -= HandleTextInput;
         if (cursorCaptured)
             CursorState = OpenTK.Windowing.Common.CursorState.Normal;
         StopGame();
