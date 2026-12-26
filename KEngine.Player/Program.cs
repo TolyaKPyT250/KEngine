@@ -52,7 +52,18 @@ public interface IKEngineScript
     void Update(GameScriptContext context);
 }
 
-internal sealed record RunningScript(IKEngineScript Instance, GameScriptContext Context);
+internal sealed class RunningScript
+{
+    public IKEngineScript Instance { get; }
+    public GameScriptContext Context { get; }
+    public bool Enabled { get; set; } = true;
+
+    public RunningScript(IKEngineScript instance, GameScriptContext context)
+    {
+        Instance = instance;
+        Context = context;
+    }
+}
 
 public static class Program
 {
@@ -88,7 +99,6 @@ internal sealed class PlayerGameWindow : GameWindow
     private readonly string assetsDirectory;
     private readonly SceneDocument scene = new();
     private readonly List<RunningScript> scripts = new();
-    private readonly List<string> errors = new();
     private int shader;
     private int vao;
     private int vbo;
@@ -135,6 +145,9 @@ internal sealed class PlayerGameWindow : GameWindow
 
         foreach (var script in scripts)
         {
+            if (!script.Enabled)
+                continue;
+
             try
             {
                 script.Context.DeltaTime = deltaTime;
@@ -143,8 +156,8 @@ internal sealed class PlayerGameWindow : GameWindow
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Script update failed: {ex.GetBaseException().Message}");
-                errors.Add(ex.GetBaseException().Message);
+                script.Enabled = false;
+                Console.WriteLine($"Script disabled after Update error: {ex.GetBaseException().Message}");
             }
         }
     }
