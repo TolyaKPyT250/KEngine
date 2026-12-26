@@ -26,6 +26,7 @@ public sealed class SceneObject
     public string ModelPath { get; set; } = "";
     public string Tag { get; set; } = "";
     public string InteractionType { get; set; } = "";
+    public string InteractionPrompt { get; set; } = "";
     public string InteractionText { get; set; } = "";
     public string DataId { get; set; } = "";
     public bool Visible { get; set; } = true;
