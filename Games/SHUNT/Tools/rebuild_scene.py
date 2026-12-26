@@ -111,9 +111,9 @@ def main() -> int:
         elif class_id in (4, 224):
             owner = reference_id(body, "m_GameObject")
             parent = reference_id(body, "m_Father")
-            children_match = re.search(r"(?ms)^\s*m_Children:\s*(?:\[(.*?)\]|\n((?:\s+-\s*\{fileID:\s*-?\d+\}\s*\n?)+))", body)
-            children_text = (children_match.group(1) or "") + (children_match.group(2) or "") if children_match else ""
-            children = [int(x) for x in re.findall(r"fileID:\s*(-?\d+)", children_text)]
+            children_match = re.search(r"(?ms)^[ \\t]*m_Children:[ \\t]*(.*?)(?=^[ \\t]*m_Father:)", body)
+            children_text = children_match.group(1) if children_match else ""
+            children = [int(x) for x in re.findall(r"fileID:\\s*(-?\\d+)", children_text)]
             transforms[owner] = {
                 "fileId": file_id,
                 "parentFileId": parent,
