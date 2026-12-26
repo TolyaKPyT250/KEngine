@@ -1,4 +1,5 @@
-using System.Numerics;
+using NVector2 = System.Numerics.Vector2;
+using NVector4 = System.Numerics.Vector4;
 using ImGuiNET;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
@@ -28,7 +29,7 @@ internal sealed class ImGuiPlayerOverlay : IDisposable
         ImGui.CreateContext();
         ImGui.StyleColorsDark();
         var io = ImGui.GetIO();
-        io.DisplaySize = new Vector2(width, height);
+        io.DisplaySize = new NVector2(width, height);
         io.Fonts.AddFontDefault();
         io.ConfigFlags |= ImGuiConfigFlags.NoMouseCursorChange;
 
@@ -100,7 +101,7 @@ internal sealed class ImGuiPlayerOverlay : IDisposable
         ImGui.Begin("SHUNT", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove |
                               ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoInputs |
                               ImGuiWindowFlags.AlwaysAutoResize);
-        ImGui.TextColored(new Vector4(0.48f, 0.83f, 0.92f, 1f), "SHUNT  /  KENGINE PORT");
+        ImGui.TextColored(new NVector4(0.48f, 0.83f, 0.92f, 1f), "SHUNT  /  KENGINE PORT");
         ImGui.Separator();
         ImGui.TextWrapped(hud.Objective);
         ImGui.Spacing();
@@ -216,7 +217,7 @@ internal sealed class ImGuiPlayerOverlay : IDisposable
         GL.Uniform1(locTexture, 0);
 
         var displayPosition = draw.DisplayPos;
-        var displayRight = new Vector2(displayPosition.X + draw.DisplaySize.X, displayPosition.Y + draw.DisplaySize.Y);
+        var displayRight = new NVector2(displayPosition.X + draw.DisplaySize.X, displayPosition.Y + draw.DisplaySize.Y);
         var projection = Matrix4.CreateOrthographicOffCenter(
             displayPosition.X, displayRight.X, displayRight.Y, displayPosition.Y, -1f, 1f);
         GL.UniformMatrix4(locProjection, false, ref projection);
