@@ -47,8 +47,9 @@ public sealed class EditorWindow : GameWindow
     private string status = "Ready";
     private readonly string scenePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Assets", "Scenes", "MainScene.json"));
     private ImGuiController? gui;
-    private int shader, vao, vbo, ebo;
-    private int modelLocation, viewLocation, projectionLocation, colorLocation;
+    private int shader, vao, vbo, ebo, instanceVbo;
+    private int viewLocation, projectionLocation;
+    private float[] instanceData = Array.Empty<float>();
     private float yaw = -0.65f, pitch = 0.35f, distance = 8f;
     private OpenTK.Mathematics.Vector2 lastMouse;
     private bool orbiting;
@@ -97,7 +98,7 @@ public sealed class EditorWindow : GameWindow
             pitch = Math.Clamp(pitch - delta.Y * 0.006f, -1.45f, 1.45f);
         }
         lastMouse = MouseState.Position;
-        distance = Math.Clamp(distance - MouseState.Scroll.Y * 0.5f, 2f, 40f);
+        distance = Math.Clamp(distance - MouseState.ScrollDelta.Y * 0.5f, 2f, 40f);
     }
 
     protected override void OnRenderFrame(FrameEventArgs args)
@@ -231,20 +232,41 @@ public sealed class EditorWindow : GameWindow
         GL.UseProgram(shader);
         GL.UniformMatrix4(viewLocation, false, ref view);
         GL.UniformMatrix4(projectionLocation, false, ref projection);
-        GL.BindVertexArray(vao);
+
+        // Один instance buffer и один draw call вместо отдельного draw call на каждый объект.
+        int instanceCount = scene.Objects.Count(o => o.Type is not ("Camera" or "Light" or "Empty"));
+        if (instanceCount == 0) return;
+
+        int requiredFloats = instanceCount * 13; // position(3), rotation(3), scale(3), color(4)
+        if (instanceData.Length < requiredFloats)
+            instanceData = new float[Math.Max(requiredFloats, instanceData.Length * 2)];
+
+        int offset = 0;
         foreach (var obj in scene.Objects)
         {
             if (obj.Type is "Camera" or "Light" or "Empty") continue;
-            var model = Matrix4.CreateScale(obj.Scale.X, obj.Scale.Y, obj.Scale.Z) *
-                        Matrix4.CreateRotationX(MathHelper.DegreesToRadians(obj.Rotation.X)) *
-                        Matrix4.CreateRotationY(MathHelper.DegreesToRadians(obj.Rotation.Y)) *
-                        Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(obj.Rotation.Z)) *
-                        Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z);
-            GL.UniformMatrix4(modelLocation, false, ref model);
-            var color = selectedId == obj.Id ? new Vector4(1f, 0.67f, 0.18f, 1f) : new Vector4(0.35f, 0.65f, 0.9f, 1f);
-            GL.Uniform4(colorLocation, color.X, color.Y, color.Z, color.W);
-            GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, 0);
+
+            instanceData[offset++] = obj.Position.X;
+            instanceData[offset++] = obj.Position.Y;
+            instanceData[offset++] = obj.Position.Z;
+            instanceData[offset++] = MathHelper.DegreesToRadians(obj.Rotation.X);
+            instanceData[offset++] = MathHelper.DegreesToRadians(obj.Rotation.Y);
+            instanceData[offset++] = MathHelper.DegreesToRadians(obj.Rotation.Z);
+            instanceData[offset++] = obj.Scale.X;
+            instanceData[offset++] = obj.Scale.Y;
+            instanceData[offset++] = obj.Scale.Z;
+
+            bool selected = selectedId == obj.Id;
+            instanceData[offset++] = selected ? 1f : 0.35f;
+            instanceData[offset++] = selected ? 0.67f : 0.65f;
+            instanceData[offset++] = selected ? 0.18f : 0.9f;
+            instanceData[offset++] = 1f;
         }
+
+        GL.BindVertexArray(vao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, instanceVbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, requiredFloats * sizeof(float), instanceData, BufferUsageHint.StreamDraw);
+        GL.DrawElementsInstanced(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero, instanceCount);
         GL.BindVertexArray(0);
     }
 
@@ -280,18 +302,35 @@ public sealed class EditorWindow : GameWindow
         vao = GL.GenVertexArray(); vbo = GL.GenBuffer(); ebo = GL.GenBuffer();
         GL.BindVertexArray(vao); GL.BindBuffer(BufferTarget.ArrayBuffer, vbo); GL.BufferData(BufferTarget.ArrayBuffer, vertices.Length * sizeof(float), vertices, BufferUsageHint.StaticDraw);
         GL.BindBuffer(BufferTarget.ElementArrayBuffer, ebo); GL.BufferData(BufferTarget.ElementArrayBuffer, indices.Length * sizeof(uint), indices, BufferUsageHint.StaticDraw);
-        GL.EnableVertexAttribArray(0); GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+        GL.EnableVertexAttribArray(0);
+        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+
+        instanceVbo = GL.GenBuffer();
+        GL.BindBuffer(BufferTarget.ArrayBuffer, instanceVbo);
+        const int instanceStride = 13 * sizeof(float);
+        for (int attribute = 1; attribute <= 4; attribute++)
+        {
+            GL.EnableVertexAttribArray(attribute);
+            int componentCount = attribute == 4 ? 4 : 3;
+            int attributeOffset = (attribute - 1) * 3 * sizeof(float);
+            if (attribute == 4) attributeOffset = 9 * sizeof(float);
+            GL.VertexAttribPointer(attribute, componentCount, VertexAttribPointerType.Float, false, instanceStride, attributeOffset);
+            GL.VertexAttribDivisor(attribute, 1);
+        }
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
         GL.BindVertexArray(0);
     }
     private void CreateShader()
     {
-        const string vs = "#version 330 core\nlayout(location=0) in vec3 aPos; uniform mat4 model; uniform mat4 view; uniform mat4 projection; void main(){gl_Position=projection*view*model*vec4(aPos,1.0);}";
-        const string fs = "#version 330 core\nout vec4 FragColor; uniform vec4 objectColor; void main(){FragColor=objectColor;}";
+        const string vs = "#version 330 core\nlayout(location=0) in vec3 aPos; layout(location=1) in vec3 iPosition; layout(location=2) in vec3 iRotation; layout(location=3) in vec3 iScale; layout(location=4) in vec4 iColor; uniform mat4 view; uniform mat4 projection; out vec4 vertexColor; void main(){ vec3 p=aPos*iScale; float cx=cos(iRotation.x), sx=sin(iRotation.x); p=vec3(p.x,cx*p.y-sx*p.z,sx*p.y+cx*p.z); float cy=cos(iRotation.y), sy=sin(iRotation.y); p=vec3(cy*p.x+sy*p.z,p.y,-sy*p.x+cy*p.z); float cz=cos(iRotation.z), sz=sin(iRotation.z); p=vec3(cz*p.x-sz*p.y,sz*p.x+cz*p.y,p.z); gl_Position=projection*view*vec4(p+iPosition,1.0); vertexColor=iColor;}";
+        const string fs = "#version 330 core\nin vec4 vertexColor; out vec4 FragColor; void main(){FragColor=vertexColor;}";
         int v = GL.CreateShader(ShaderType.VertexShader); GL.ShaderSource(v, vs); GL.CompileShader(v); CheckShader(v);
         int f = GL.CreateShader(ShaderType.FragmentShader); GL.ShaderSource(f, fs); GL.CompileShader(f); CheckShader(f);
         shader = GL.CreateProgram(); GL.AttachShader(shader, v); GL.AttachShader(shader, f); GL.LinkProgram(shader);
+        GL.GetProgram(shader, GetProgramParameterName.LinkStatus, out int linked);
+        if (linked == 0) throw new Exception(GL.GetProgramInfoLog(shader));
         GL.DeleteShader(v); GL.DeleteShader(f);
-        modelLocation = GL.GetUniformLocation(shader, "model"); viewLocation = GL.GetUniformLocation(shader, "view"); projectionLocation = GL.GetUniformLocation(shader, "projection"); colorLocation = GL.GetUniformLocation(shader, "objectColor");
+        viewLocation = GL.GetUniformLocation(shader, "view"); projectionLocation = GL.GetUniformLocation(shader, "projection");
     }
     private static void CheckShader(int id) { GL.GetShader(id, ShaderParameter.CompileStatus, out int ok); if (ok == 0) throw new Exception(GL.GetShaderInfoLog(id)); }
 }
