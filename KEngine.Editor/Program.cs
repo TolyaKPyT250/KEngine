@@ -1031,7 +1031,7 @@ public sealed class EditorWindow : GameWindow
             "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
             "new", "null", "object", "operator", "out", "override", "params", "private",
             "protected", "public", "readonly", "ref", "return", "sbyte", "sealed",
-            " short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
+            "short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
             "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked",
             "unsafe", "ushort", "using", "virtual", "void", "volatile", "while"
         };
@@ -1102,11 +1102,15 @@ public sealed class EditorWindow : GameWindow
     {
         try
         {
+            sourcePath = sourcePath.Trim().Trim('"');
             if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
-                throw new FileNotFoundException("Choose an existing .obj file.");
+                throw new FileNotFoundException("Choose an existing .obj file using its full path.");
 
             if (!string.Equals(Path.GetExtension(sourcePath), ".obj", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("The first importer supports Wavefront .obj files only.");
+
+            // Validate and parse before copying, so a bad file does not leave a broken asset behind.
+            float[] vertices = ObjMeshLoader.LoadTrianglePositions(sourcePath);
 
             string modelsDirectory = Path.Combine(AssetsDirectory, "Models");
             Directory.CreateDirectory(modelsDirectory);
@@ -1123,7 +1127,6 @@ public sealed class EditorWindow : GameWindow
             }
 
             File.Copy(sourcePath, destination);
-            float[] vertices = ObjMeshLoader.LoadTrianglePositions(destination);
             var mesh = CreateImportedGpuModel(vertices);
             importedModels[destination] = mesh;
 
