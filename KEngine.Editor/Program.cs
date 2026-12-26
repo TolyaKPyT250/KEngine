@@ -50,6 +50,7 @@ public sealed class EditorWindow : GameWindow
     private int shader, vao, vbo, ebo, instanceVbo;
     private int sceneFramebuffer, sceneColorTexture, sceneDepthBuffer;
     private int sceneTextureWidth, sceneTextureHeight;
+    private string sceneDiagnostic = "Scene renderer not initialized";
     private int viewLocation, projectionLocation;
     private float[] instanceData = Array.Empty<float>();
     private float yaw = -0.65f, pitch = 0.35f, distance = 8f;
@@ -214,6 +215,7 @@ public sealed class EditorWindow : GameWindow
         ImGui.SetNextWindowSize(new Vector2(workSize.X - leftWidth - rightWidth, workSize.Y - bottomHeight - toolbarHeight), ImGuiCond.FirstUseEver);
         ImGui.Begin("Scene View");
         ImGui.TextDisabled("MMB: orbit   |   Scroll: zoom   |   Select objects in Hierarchy");
+        ImGui.TextDisabled(sceneDiagnostic);
         var sceneSize = ImGui.GetContentRegionAvail();
         int renderWidth = Math.Max(1, (int)sceneSize.X);
         int renderHeight = Math.Max(1, (int)sceneSize.Y);
@@ -293,15 +295,23 @@ public sealed class EditorWindow : GameWindow
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
         GL.BindTexture(TextureTarget.Texture2D, 0);
         if (framebufferStatus != FramebufferErrorCode.FramebufferComplete)
+        {
+            sceneDiagnostic = $"FBO ERROR: {framebufferStatus}";
             throw new InvalidOperationException($"Scene framebuffer is incomplete: {framebufferStatus}");
+        }
+        sceneDiagnostic = $"FBO OK: {width}x{height}";
     }
 
     private void RenderScene(int width, int height)
     {
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFramebuffer);
         GL.Viewport(0, 0, width, height);
+        GL.Enable(EnableCap.DepthTest);
         GL.ClearColor(0.105f, 0.115f, 0.135f, 1f);
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        var clearError = GL.GetError();
+        if (clearError != ErrorCode.NoError)
+            sceneDiagnostic = $"GL ERROR after clear: {clearError}";
 
         var eye = new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
         var view = Matrix4.LookAt(new OpenTK.Mathematics.Vector3(eye.X, eye.Y, eye.Z), OpenTK.Mathematics.Vector3.Zero, OpenTK.Mathematics.Vector3.UnitY);
@@ -348,8 +358,21 @@ public sealed class EditorWindow : GameWindow
         GL.BindVertexArray(vao);
         GL.BindBuffer(BufferTarget.ArrayBuffer, instanceVbo);
         GL.BufferData(BufferTarget.ArrayBuffer, requiredFloats * sizeof(float), instanceData, BufferUsageHint.StreamDraw);
+        var uploadError = GL.GetError();
         GL.DrawElementsInstanced(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero, instanceCount);
+        var drawError = GL.GetError();
         GL.BindVertexArray(0);
+
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFramebuffer);
+        GL.ReadBuffer(ReadBufferMode.ColorAttachment0);
+        byte[] centerPixel = new byte[4];
+        GL.ReadPixels(width / 2, height / 2, 1, 1, PixelFormat.Rgba, PixelType.UnsignedByte, centerPixel);
+        var readError = GL.GetError();
+        sceneDiagnostic = $"FBO OK {width}x{height} | objects: {instanceCount} | upload: {uploadError} | draw: {drawError} | pixel: ({centerPixel[0]},{centerPixel[1]},{centerPixel[2]},{centerPixel[3]}) | read: {readError}";
+        if (drawError != ErrorCode.NoError)
+            Log($"OpenGL draw error: {drawError}");
+        if (uploadError != ErrorCode.NoError)
+            Log($"OpenGL instance upload error: {uploadError}");
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
         GL.Viewport(0, 0, ClientSize.X, ClientSize.Y);
     }
