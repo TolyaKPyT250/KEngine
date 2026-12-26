@@ -112,6 +112,8 @@ public sealed class EditorWindow : GameWindow
     private bool gizmoDragging;
     private Vector3 gizmoAxis;
     private Vector3 gizmoStartPosition;
+    private Vector3 gizmoStartRotation;
+    private Vector3 gizmoStartScale;
     private Vector2 gizmoStartMouse;
     private float gizmoPixelsPerUnit;
     private bool scriptCreatePopupOpen;
@@ -727,6 +729,8 @@ public sealed class EditorWindow : GameWindow
                     gizmoDragging = true;
                     gizmoAxis = axes[i];
                     gizmoStartPosition = selected.Position;
+                    gizmoStartRotation = selected.Rotation;
+                    gizmoStartScale = selected.Scale;
                     gizmoStartMouse = mouse;
                     gizmoPixelsPerUnit = Math.Max(0.001f, projectedLength * focal / depth);
                     hitGizmo = true;
@@ -764,14 +768,14 @@ public sealed class EditorWindow : GameWindow
                     if (transformTool == "Move")
                         selected.Position = gizmoStartPosition + gizmoAxis * (pixels / gizmoPixelsPerUnit);
                     else if (transformTool == "Rotate")
-                        selected.Rotation = gizmoStartPosition + gizmoAxis * (pixels * 0.65f);
+                        selected.Rotation = gizmoStartRotation + gizmoAxis * (pixels * 0.65f);
                     else
                     {
                         float factor = Math.Max(0.01f, 1f + pixels / 100f);
                         selected.Scale = new Vector3(
-                            gizmoAxis.X != 0 ? Math.Max(0.01f, gizmoStartPosition.X * factor) : selected.Scale.X,
-                            gizmoAxis.Y != 0 ? Math.Max(0.01f, gizmoStartPosition.Y * factor) : selected.Scale.Y,
-                            gizmoAxis.Z != 0 ? Math.Max(0.01f, gizmoStartPosition.Z * factor) : selected.Scale.Z);
+                            gizmoAxis.X != 0 ? Math.Max(0.01f, gizmoStartScale.X * factor) : gizmoStartScale.X,
+                            gizmoAxis.Y != 0 ? Math.Max(0.01f, gizmoStartScale.Y * factor) : gizmoStartScale.Y,
+                            gizmoAxis.Z != 0 ? Math.Max(0.01f, gizmoStartScale.Z * factor) : gizmoStartScale.Z);
                     }
                 }
             }
