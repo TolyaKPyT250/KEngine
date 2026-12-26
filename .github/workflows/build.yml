@@ -37,7 +37,8 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish KEngine.Player/KEngine.Player.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishTrimmed=false --output artifacts/NEON-CIRCUIT-Windows-x64
-          Copy-Item -Path Games/NeonCircuit/Assets -Destination artifacts/NEON-CIRCUIT-Windows-x64/Assets -Recurse -Force
+          New-Item -ItemType Directory -Force artifacts/NEON-CIRCUIT-Windows-x64/Assets | Out-Null
+          Copy-Item -Path Games/NeonCircuit/Assets/* -Destination artifacts/NEON-CIRCUIT-Windows-x64/Assets -Recurse -Force
           Compress-Archive -Path artifacts/NEON-CIRCUIT-Windows-x64/* -DestinationPath artifacts/NEON-CIRCUIT-Windows-x64.zip -Force
 
       - name: Upload NEON CIRCUIT game
@@ -45,7 +46,5 @@ jobs:
         with:
           name: NEON-CIRCUIT-Windows-x64
           path: artifacts/NEON-CIRCUIT-Windows-x64.zip
-          if-no-files-found: error
-          retention-days: 14
           if-no-files-found: error
           retention-days: 14
