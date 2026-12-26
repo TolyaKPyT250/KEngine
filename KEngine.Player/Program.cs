@@ -1,4 +1,5 @@
 using System.Reflection;
+using StbImageSharp;
 using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -369,13 +370,17 @@ public static class Program
 
 internal sealed class PlayerGameWindow : GameWindow
 {
-    private sealed record GpuModel(int Vao, int Vbo, int VertexCount);
+    private sealed record GpuSubmesh(int Vao, int Vbo, int Texture, int VertexCount, NVector4 DiffuseColor);
+    private sealed record GpuModel(List<GpuSubmesh> Submeshes);
 
     private readonly string scenePath;
     private readonly string assetsDirectory;
     private readonly SceneDocument scene = new();
     private readonly List<RunningScript> scripts = new();
     private readonly Dictionary<string, GpuModel> importedModels = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> materialTextureCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string?> resolvedTexturePaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> failedModelPaths = new(StringComparer.OrdinalIgnoreCase);
     private int shader;
     private int vao;
     private int vbo;
@@ -384,6 +389,8 @@ internal sealed class PlayerGameWindow : GameWindow
     private int viewLocation;
     private int projectionLocation;
     private int colorLocation;
+    private int textureLocation;
+    private int useTextureLocation;
     private int lightPositionLocation;
     private int lightDirectionLocation;
     private int lightColorLocation;
@@ -574,12 +581,41 @@ internal sealed class PlayerGameWindow : GameWindow
 
             if (!string.IsNullOrWhiteSpace(obj.ModelPath))
             {
-                var imported = GetImportedGpuModel(obj.ModelPath);
-                GL.BindVertexArray(imported.Vao);
-                GL.DrawArrays(PrimitiveType.Triangles, 0, imported.VertexCount);
+                try
+                {
+                    var imported = GetImportedGpuModel(obj.ModelPath);
+                    foreach (var submesh in imported.Submeshes)
+                    {
+                        GL.Uniform4(colorLocation,
+                            obj.Color.X * submesh.DiffuseColor.X,
+                            obj.Color.Y * submesh.DiffuseColor.Y,
+                            obj.Color.Z * submesh.DiffuseColor.Z,
+                            obj.Color.W * submesh.DiffuseColor.W);
+                        bool hasTexture = submesh.Texture != 0;
+                        GL.Uniform1(useTextureLocation, hasTexture ? 1 : 0);
+                        if (hasTexture)
+                        {
+                            GL.ActiveTexture(TextureUnit.Texture0);
+                            GL.BindTexture(TextureTarget.Texture2D, submesh.Texture);
+                        }
+                        GL.BindVertexArray(submesh.Vao);
+                        GL.DrawArrays(PrimitiveType.Triangles, 0, submesh.VertexCount);
+                    }
+                    GL.BindTexture(TextureTarget.Texture2D, 0);
+                }
+                catch (Exception ex)
+                {
+                    if (failedModelPaths.Add(obj.ModelPath))
+                        Console.WriteLine($"Model fallback ({obj.ModelPath}): {ex.GetBaseException().Message}");
+                    GL.Uniform4(colorLocation, obj.Color.X, obj.Color.Y, obj.Color.Z, obj.Color.W);
+                    GL.BindVertexArray(vao);
+                    GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+                }
+                GL.Uniform1(useTextureLocation, 0);
             }
             else
             {
+                GL.Uniform1(useTextureLocation, 0);
                 GL.BindVertexArray(vao);
                 GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
             }
@@ -596,11 +632,15 @@ internal sealed class PlayerGameWindow : GameWindow
         if (cursorCaptured)
             SetCursorCaptured(false);
         foreach (var model in importedModels.Values)
-        {
-            GL.DeleteVertexArray(model.Vao);
-            GL.DeleteBuffer(model.Vbo);
-        }
+            foreach (var submesh in model.Submeshes)
+            {
+                GL.DeleteVertexArray(submesh.Vao);
+                GL.DeleteBuffer(submesh.Vbo);
+            }
         importedModels.Clear();
+        foreach (var texture in materialTextureCache.Values)
+            GL.DeleteTexture(texture);
+        materialTextureCache.Clear();
         base.OnUnload();
     }
 
@@ -732,21 +772,98 @@ internal sealed class PlayerGameWindow : GameWindow
         if (importedModels.TryGetValue(fullPath, out var cached))
             return cached;
 
-        float[] vertices = GameModelImporter.LoadTrianglePositions(fullPath);
-        int meshVao = GL.GenVertexArray();
-        int meshVbo = GL.GenBuffer();
-        GL.BindVertexArray(meshVao);
-        GL.BindBuffer(BufferTarget.ArrayBuffer, meshVbo);
-        GL.BufferData(BufferTarget.ArrayBuffer, vertices.Length * sizeof(float), vertices, BufferUsageHint.StaticDraw);
-        GL.EnableVertexAttribArray(0);
-        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
-        GL.BindVertexArray(0);
-        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+        var meshes = GameModelImporter.LoadRenderMeshes(fullPath);
+        var submeshes = new List<GpuSubmesh>();
+        foreach (var mesh in meshes)
+        {
+            int meshVao = GL.GenVertexArray();
+            int meshVbo = GL.GenBuffer();
+            GL.BindVertexArray(meshVao);
+            GL.BindBuffer(BufferTarget.ArrayBuffer, meshVbo);
+            GL.BufferData(BufferTarget.ArrayBuffer, mesh.Vertices.Length * sizeof(float), mesh.Vertices, BufferUsageHint.StaticDraw);
+            const int stride = 8 * sizeof(float);
+            GL.EnableVertexAttribArray(0);
+            GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, stride, 0);
+            GL.EnableVertexAttribArray(1);
+            GL.VertexAttribPointer(1, 2, VertexAttribPointerType.Float, false, stride, 3 * sizeof(float));
+            GL.EnableVertexAttribArray(2);
+            GL.VertexAttribPointer(2, 3, VertexAttribPointerType.Float, false, stride, 5 * sizeof(float));
+            GL.BindVertexArray(0);
+            GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
 
-        var loaded = new GpuModel(meshVao, meshVbo, vertices.Length / 3);
+            int texture = LoadMaterialTexture(mesh.DiffuseTexturePath, fullPath);
+            submeshes.Add(new GpuSubmesh(meshVao, meshVbo, texture, mesh.Vertices.Length / 8, mesh.DiffuseColor));
+        }
+
+        var loaded = new GpuModel(submeshes);
         importedModels.Add(fullPath, loaded);
-        Console.WriteLine($"Loaded model {Path.GetFileName(fullPath)} ({loaded.VertexCount / 3} triangles).");
+        Console.WriteLine($"Loaded model {Path.GetFileName(fullPath)} ({submeshes.Sum(m => m.VertexCount) / 3} triangles, {submeshes.Count} material parts).");
         return loaded;
+    }
+
+    private string? ResolveMaterialTexture(string? reference, string modelPath)
+    {
+        if (string.IsNullOrWhiteSpace(reference) || reference.StartsWith("*", StringComparison.Ordinal))
+            return null;
+        string cleaned = reference.Replace('\\', '/');
+        string candidate = Path.IsPathRooted(cleaned)
+            ? cleaned
+            : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(modelPath)!, cleaned));
+        if (File.Exists(candidate)) return candidate;
+
+        string fileName = Path.GetFileName(cleaned);
+        if (string.IsNullOrWhiteSpace(fileName)) return null;
+        if (resolvedTexturePaths.TryGetValue(fileName, out var cached)) return cached;
+        try
+        {
+            string? found = Directory.EnumerateFiles(assetsDirectory, fileName, SearchOption.AllDirectories).FirstOrDefault();
+            resolvedTexturePaths[fileName] = found;
+            return found;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Texture search failed ({fileName}): {ex.GetBaseException().Message}");
+            resolvedTexturePaths[fileName] = null;
+            return null;
+        }
+    }
+
+    private int LoadMaterialTexture(string? reference, string modelPath)
+    {
+        string? path = ResolveMaterialTexture(reference, modelPath);
+        if (path is null) return 0;
+        if (materialTextureCache.TryGetValue(path, out int existing)) return existing;
+
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+            byte[] pixels = image.Data;
+            int rowBytes = image.Width * 4;
+            var flipped = new byte[pixels.Length];
+            for (int y = 0; y < image.Height; y++)
+                System.Buffer.BlockCopy(pixels, y * rowBytes, flipped, (image.Height - 1 - y) * rowBytes, rowBytes);
+
+            int texture = GL.GenTexture();
+            GL.BindTexture(TextureTarget.Texture2D, texture);
+            GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
+            GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, image.Width, image.Height, 0,
+                PixelFormat.Rgba, PixelType.UnsignedByte, flipped);
+            GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
+            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
+            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
+            GL.BindTexture(TextureTarget.Texture2D, 0);
+            materialTextureCache[path] = texture;
+            Console.WriteLine("Loaded material texture: " + Path.GetFileName(path));
+            return texture;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Texture load failed ({Path.GetFileName(path)}): {ex.GetBaseException().Message}");
+            return 0;
+        }
     }
 
     private static Assembly CompileScript(string sourcePath)
@@ -820,20 +937,22 @@ internal sealed class PlayerGameWindow : GameWindow
     private void CreateShader()
     {
         const string vs = "#version 330 core\n" +
-            "layout(location=0) in vec3 aPos; uniform mat4 model; uniform mat4 view; uniform mat4 projection; out vec3 vWorldPos; " +
-            "void main(){ vec4 worldPos = vec4(aPos, 1.0) * model; vWorldPos = worldPos.xyz; gl_Position = worldPos * view * projection; }";
+            "layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUv; " +
+            "uniform mat4 model; uniform mat4 view; uniform mat4 projection; out vec3 vWorldPos; out vec2 vUv; " +
+            "void main(){ vec4 worldPos = vec4(aPos, 1.0) * model; vWorldPos = worldPos.xyz; vUv=aUv; gl_Position = worldPos * view * projection; }";
         const string fs = "#version 330 core\n" +
-            "in vec3 vWorldPos; uniform vec4 objectColor; uniform vec3 lightPosition; uniform vec3 lightDirection; " +
-            "uniform vec3 lightColor; uniform float lightRange; uniform float lightInnerCutoff; uniform float lightOuterCutoff; " +
+            "in vec3 vWorldPos; in vec2 vUv; uniform vec4 objectColor; uniform sampler2D diffuseTexture; uniform int useTexture; " +
+            "uniform vec3 lightPosition; uniform vec3 lightDirection; uniform vec3 lightColor; " +
+            "uniform float lightRange; uniform float lightInnerCutoff; uniform float lightOuterCutoff; " +
             "uniform float lightIntensity; uniform int lightEnabled; out vec4 FragColor; " +
-            "void main(){ vec3 base = objectColor.rgb; vec3 result = base * 0.10; " +
-            "if(lightEnabled == 1){ vec3 toLight = lightPosition - vWorldPos; float distanceToLight = length(toLight); " +
-            "vec3 L = normalize(toLight); vec3 N = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos))); " +
-            "float theta = dot(normalize(lightDirection), -L); float cone = smoothstep(lightOuterCutoff, lightInnerCutoff, theta); " +
-            "float attenuation = clamp(1.0 - distanceToLight / lightRange, 0.0, 1.0); " +
-            "float diffuse = max(abs(dot(N, L)), 0.08); " +
-            "result += base * lightColor * lightIntensity * cone * attenuation * attenuation * diffuse; } " +
-            "FragColor = vec4(result, objectColor.a); }";
+            "void main(){ vec4 texel=useTexture==1 ? texture(diffuseTexture,vUv) : vec4(1.0); " +
+            "vec3 base=objectColor.rgb*texel.rgb; vec3 result=base*0.10; " +
+            "if(lightEnabled==1){ vec3 toLight=lightPosition-vWorldPos; float distanceToLight=length(toLight); " +
+            "vec3 L=normalize(toLight); vec3 N=normalize(cross(dFdx(vWorldPos),dFdy(vWorldPos))); " +
+            "float theta=dot(normalize(lightDirection),-L); float cone=smoothstep(lightOuterCutoff,lightInnerCutoff,theta); " +
+            "float attenuation=clamp(1.0-distanceToLight/lightRange,0.0,1.0); " +
+            "float diffuse=max(abs(dot(N,L)),0.08); result+=base*lightColor*lightIntensity*cone*attenuation*attenuation*diffuse; } " +
+            "FragColor=vec4(result,objectColor.a*texel.a); }";
 
         int vertex = GL.CreateShader(ShaderType.VertexShader);
         GL.ShaderSource(vertex, vs);
@@ -859,6 +978,10 @@ internal sealed class PlayerGameWindow : GameWindow
         viewLocation = GL.GetUniformLocation(shader, "view");
         projectionLocation = GL.GetUniformLocation(shader, "projection");
         colorLocation = GL.GetUniformLocation(shader, "objectColor");
+        textureLocation = GL.GetUniformLocation(shader, "diffuseTexture");
+        useTextureLocation = GL.GetUniformLocation(shader, "useTexture");
+        GL.UseProgram(shader);
+        GL.Uniform1(textureLocation, 0);
         lightPositionLocation = GL.GetUniformLocation(shader, "lightPosition");
         lightDirectionLocation = GL.GetUniformLocation(shader, "lightDirection");
         lightColorLocation = GL.GetUniformLocation(shader, "lightColor");
