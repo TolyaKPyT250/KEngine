@@ -488,10 +488,9 @@ public sealed class EditorWindow : GameWindow
             ImGui.SameLine();
             if (ImGui.SmallButton("S##reset")) selected.Scale = Vector3.One;
             ImGui.TextDisabled("Drag values to adjust. Hold Shift for finer control.");
-            if (selected.Type == "Model" || !string.IsNullOrWhiteSpace(selected.ModelPath))
             {
                 ImGui.Separator();
-                ImGui.Text("Mesh");
+                ImGui.Text("Mesh Renderer");
                 string currentModel = selected.ModelPath;
                 string modelLabel = string.IsNullOrWhiteSpace(currentModel) ? "None" : currentModel;
                 if (ImGui.BeginCombo("Model Asset", modelLabel))
