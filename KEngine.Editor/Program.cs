@@ -482,7 +482,7 @@ public sealed class EditorWindow : GameWindow
             }
             if (ImGui.TreeNode("Models"))
             {
-                if (ImGui.Button("Import OBJ..."))
+                if (ImGui.Button("Import Model..."))
                 {
                     modelImportPath = "";
                     modelImportError = "";
@@ -493,10 +493,10 @@ public sealed class EditorWindow : GameWindow
                 string modelsDirectory = Path.Combine(AssetsDirectory, "Models");
                 if (Directory.Exists(modelsDirectory))
                 {
-                    foreach (string modelFile in Directory.GetFiles(modelsDirectory, "*.obj").OrderBy(x => x))
+                    foreach (string modelFile in Directory.GetFiles(modelsDirectory).Where(file => new[] { ".obj", ".fbx" }.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase)).OrderBy(x => x))
                         ImGui.BulletText(Path.GetFileName(modelFile));
                 }
-                ImGui.TextDisabled("Supported format: Wavefront OBJ");
+                ImGui.TextDisabled("Supported formats: OBJ and FBX");
                 ImGui.TreePop();
             }
             if (ImGui.TreeNode("Materials")) { ImGui.TextDisabled("Material assets coming next."); ImGui.TreePop(); }
@@ -924,7 +924,7 @@ public sealed class EditorWindow : GameWindow
         if (!ImGui.BeginPopupModal("Import OBJ Model", ref modelImportPopupOpen, ImGuiWindowFlags.AlwaysAutoResize))
             return;
 
-        ImGui.TextWrapped("Paste the full path to a Wavefront .obj file. The model will be copied into Assets/Models and added to the current scene.");
+        ImGui.TextWrapped("Paste the full path to an OBJ or FBX file. The model will be copied into Assets/Models and added to the current scene.");
         ImGui.SetNextItemWidth(440f);
         ImGui.InputText("OBJ file", ref modelImportPath, 1024);
 
@@ -933,7 +933,7 @@ public sealed class EditorWindow : GameWindow
 
         if (ImGui.Button("Import and Create Object"))
         {
-            if (ImportObjModel(modelImportPath))
+            if (ImportModelAsset(modelImportPath))
             {
                 modelImportPopupOpen = false;
                 ImGui.CloseCurrentPopup();
@@ -1128,7 +1128,7 @@ public sealed class EditorWindow : GameWindow
         }
     }
 
-    private bool ImportObjModel(string sourcePath)
+    private bool ImportModelAsset(string sourcePath)
     {
         try
         {
@@ -1136,11 +1136,12 @@ public sealed class EditorWindow : GameWindow
             if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
                 throw new FileNotFoundException("Choose an existing .obj file using its full path.");
 
-            if (!string.Equals(Path.GetExtension(sourcePath), ".obj", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("The first importer supports Wavefront .obj files only.");
+            string extension = Path.GetExtension(sourcePath);
+            if (!new[] { ".obj", ".fbx" }.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Supported model formats are OBJ and FBX.");
 
             // Validate and parse before copying, so a bad file does not leave a broken asset behind.
-            float[] vertices = ObjMeshLoader.LoadTrianglePositions(sourcePath);
+            float[] vertices = KEngine.Player.GameModelImporter.LoadTrianglePositions(sourcePath);
 
             string modelsDirectory = Path.Combine(AssetsDirectory, "Models");
             Directory.CreateDirectory(modelsDirectory);
@@ -1152,7 +1153,7 @@ public sealed class EditorWindow : GameWindow
 
             while (File.Exists(destination))
             {
-                fileName = $"{nameWithoutExtension}_{suffix++}.obj";
+                fileName = $"{nameWithoutExtension}_{suffix++}{extension}";
                 destination = Path.Combine(modelsDirectory, fileName);
             }
 
@@ -1209,7 +1210,7 @@ public sealed class EditorWindow : GameWindow
         if (importedModels.TryGetValue(fullPath, out var cached))
             return cached;
 
-        float[] vertices = ObjMeshLoader.LoadTrianglePositions(fullPath);
+        float[] vertices = KEngine.Player.GameModelImporter.LoadTrianglePositions(fullPath);
         var loaded = CreateImportedGpuModel(vertices);
         importedModels.Add(fullPath, loaded);
         return loaded;
