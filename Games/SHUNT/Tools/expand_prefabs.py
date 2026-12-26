@@ -61,22 +61,22 @@ def resolve(guid: str, guid_index: dict[str,str], assets: Path,
         block = text[doc.end():end]
         class_id = int(doc.group(1))
         if class_id == 1:
-            name_match = re.search(r"(?m)^\\s*m_Name:\\s*(.*?)\\s*$", block)
+            name_match = re.search(r"(?m)^\s*m_Name:\s*(.*?)\s*$", block)
             if name_match:
                 game_names[int(doc.group(2))] = name_match.group(1).strip().strip("\\\"'")
         elif class_id == 4:
-            owner = re.search(r"(?m)^\\s*m_GameObject:\\s*\\{fileID:\\s*(-?\\d+)", block)
+            owner = re.search(r"(?m)^\s*m_GameObject:\s*\{fileID:\s*(-?\d+)", block)
             if owner:
                 values = {}
                 for source_key, target_key in (("m_LocalPosition","m_LocalPosition"),("m_LocalScale","m_LocalScale"),("m_LocalEulerAnglesHint","m_LocalEulerAnglesHint")):
-                    vector_match = re.search(rf"(?m)^\\s*{source_key}:\\s*\\{{([^}}]+)\\}}", block)
+                    vector_match = re.search(rf"(?m)^\s*{source_key}:\s*\{{([^}}]+)\}}", block)
                     if vector_match:
-                        for axis, value in re.findall(r"([xyz]):\\s*([^,}]+)", vector_match.group(1)):
+                        for axis, value in re.findall(r"([xyz]):\s*([^,}]+)", vector_match.group(1)):
                             values[target_key+"."+axis] = value.strip()
                 transforms[int(owner.group(1))] = values
         elif class_id == 33:
-            owner = re.search(r"(?m)^\\s*m_GameObject:\\s*\\{fileID:\\s*(-?\\d+)", block)
-            mesh = re.search(r"(?m)^\\s*m_Mesh:\\s*\\{fileID:\\s*-?\\d+,\\s*guid:\\s*([0-9a-f]{32})", block)
+            owner = re.search(r"(?m)^\s*m_GameObject:\s*\{fileID:\s*(-?\d+)", block)
+            mesh = re.search(r"(?m)^\s*m_Mesh:\s*\{fileID:\s*-?\d+,\s*guid:\s*([0-9a-f]{32})", block)
             if owner and mesh:
                 mesh_guid = mesh.group(1)
                 mesh_path = guid_index.get(mesh_guid, "")
@@ -119,9 +119,9 @@ def main() -> int:
             r=[r[i]+pr[i] for i in range(3)]
             s=[s[i]*ps[i] for i in range(3)]
         visiting.discard(key);cache[key]=(p,r,s);return cache[key]
-    existing={o.get("ModelPath","") for o in scene.get("Objects",[])}
+    existing_prefab_keys={o.get("DataId","") for o in scene.get("Objects",[]) if str(o.get("DataId","")).startswith("unity-prefab:")}
     added=[]; unresolved=[]; prefab_count=0
-    for instance in manifest.get("prefabInstances",[]):
+    for instance_index, instance in enumerate(manifest.get("prefabInstances",[])):
         guid=instance.get("sourceGuid","")
         source=guid_index.get(guid,"")
         if not source or not source.lower().endswith(".prefab"):continue
@@ -147,7 +147,8 @@ def main() -> int:
         label=mods.get("m_Name",Path(source).stem)
         for leaf,inner in leaves:
             model_path="OriginalUnity/Assets/"+leaf.removeprefix("Assets/")
-            if model_path in existing:continue
+            prefab_key=f"unity-prefab:{instance.get('fileId', instance_index)}:{guid}:{leaf}"
+            if prefab_key in existing_prefab_keys:continue
             def inner_number(prefix, axis, default):
                 try:return float(inner.get(prefix+"."+axis, default))
                 except (TypeError,ValueError):return default
@@ -165,13 +166,13 @@ def main() -> int:
                 "Rotation":dict(zip("XYZ",final_r)),"Scale":dict(zip("XYZ",final_s)),
                 "ScriptPath":"","ModelPath":model_path,"Tag":"","Visible":True,
                 "Color":{"X":0.30,"Y":0.34,"Z":0.38,"W":1.0},
-                "InteractionType":"","InteractionPrompt":"","InteractionText":"","DataId":"",
+                "InteractionType":"","InteractionPrompt":"","InteractionText":"","DataId":prefab_key,
                 "ColliderEnabled":False,"BlocksMovement":False,"IsTrigger":False,
                 "ColliderSize":{"X":0.5,"Y":0.5,"Z":0.5},
                 "ColliderCenter":{"X":0,"Y":0,"Z":0},"FieldOfView":60.0,
                 "LightEnabled":True,"LightRange":14.0,"LightAngle":65.0,"LightIntensity":1.0,
             })
-            existing.add(model_path)
+            existing_prefab_keys.add(prefab_key)
     scene["Objects"].extend(added)
     source_meta=scene.setdefault("Source",{})
     source_meta["NestedPrefabInstancesExpanded"]=prefab_count-len(unresolved)
