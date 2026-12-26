@@ -120,9 +120,17 @@ public sealed class EditorWindow : GameWindow
 
             if (exitCode == 0)
             {
-                CopyDirectory(AssetsDirectory, Path.Combine(BuildDirectory, "Assets"));
-                status = "Build completed: " + BuildDirectory;
-                Log(status);
+                try
+                {
+                    CopyDirectory(AssetsDirectory, Path.Combine(BuildDirectory, "Assets"));
+                    status = "Build completed: " + BuildDirectory;
+                    Log(status);
+                }
+                catch (Exception ex)
+                {
+                    status = "Build succeeded, but Assets copy failed.";
+                    Log(ex.GetBaseException().Message);
+                }
             }
             else
             {
@@ -231,7 +239,17 @@ public sealed class EditorWindow : GameWindow
         if (cursorCaptured)
             CursorState = OpenTK.Windowing.Common.CursorState.Normal;
         StopGame();
-        buildProcess?.Dispose();
+        if (buildProcess is not null)
+        {
+            try
+            {
+                if (!buildProcess.HasExited)
+                    buildProcess.Kill(entireProcessTree: true);
+            }
+            catch { }
+            buildProcess.Dispose();
+            buildProcess = null;
+        }
         base.OnUnload();
     }
 
@@ -677,7 +695,6 @@ public sealed class EditorWindow : GameWindow
             startInfo.ArgumentList.Add("win-x64");
             startInfo.ArgumentList.Add("--self-contained");
             startInfo.ArgumentList.Add("false");
-            startInfo.ArgumentList.Add("-p:PublishSingleFile=true");
             startInfo.ArgumentList.Add("-p:PublishTrimmed=false");
             startInfo.ArgumentList.Add("--output");
             startInfo.ArgumentList.Add(BuildDirectory);
