@@ -54,7 +54,17 @@ public static class Program
 {
     public static void Main(string[] args)
     {
-        using var editor = new EditorWindow();
+        string? scenePath = null;
+        string? assetsPath = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--scene" && i + 1 < args.Length)
+                scenePath = args[++i];
+            else if (args[i] == "--assets" && i + 1 < args.Length)
+                assetsPath = args[++i];
+        }
+
+        using var editor = new EditorWindow(scenePath, assetsPath);
         editor.Run();
     }
 }
@@ -69,7 +79,8 @@ public sealed class EditorWindow : GameWindow
     private bool showConsole = true;
     private bool showProject = true;
     private string status = "Ready";
-    private readonly string scenePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Assets", "Scenes", "MainScene.json"));
+    private string scenePath;
+    private readonly string assetsDirectory;
     private ImGuiController? gui;
     private int shader, vao, vbo, ebo;
     private int sceneFramebuffer, sceneColorTexture, sceneDepthBuffer;
@@ -106,12 +117,16 @@ public sealed class EditorWindow : GameWindow
 
     private string EditorDirectory => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
     private string RepositoryDirectory => Directory.GetParent(EditorDirectory)!.FullName;
-    private string AssetsDirectory => Path.Combine(EditorDirectory, "Assets");
+    private string AssetsDirectory => assetsDirectory;
     private string PlayerProjectPath => Path.Combine(RepositoryDirectory, "KEngine.Player", "KEngine.Player.csproj");
     private string BuildDirectory => Path.Combine(RepositoryDirectory, "Build");
 
-    public EditorWindow() : base(GameWindowSettings.Default,
-        new NativeWindowSettings { Title = "KEngine Editor", ClientSize = new Vector2i(1440, 900), APIVersion = new Version(3, 3), Profile = ContextProfile.Core }) { }
+    public EditorWindow(string? initialScenePath = null, string? initialAssetsPath = null) : base(GameWindowSettings.Default,
+        new NativeWindowSettings { Title = "KEngine Editor", ClientSize = new Vector2i(1440, 900), APIVersion = new Version(3, 3), Profile = ContextProfile.Core })
+    {
+        scenePath = Path.GetFullPath(initialScenePath ?? Path.Combine(EditorDirectory, "Assets", "Scenes", "MainScene.json"));
+        assetsDirectory = Path.GetFullPath(initialAssetsPath ?? Path.Combine(EditorDirectory, "Assets"));
+    }
 
     protected override void OnLoad()
     {
@@ -491,7 +506,20 @@ public sealed class EditorWindow : GameWindow
             ImGui.Text("Assets");
             if (ImGui.TreeNode("Scenes"))
             {
-                if (ImGui.Selectable("MainScene.json")) LoadScene(scenePath);
+                string scenesDirectory = Path.Combine(AssetsDirectory, "Scenes");
+                if (Directory.Exists(scenesDirectory))
+                {
+                    foreach (string sceneFile in Directory.GetFiles(scenesDirectory, "*.json").OrderBy(x => x))
+                    {
+                        string label = Path.GetFileName(sceneFile);
+                        if (ImGui.Selectable(label, string.Equals(Path.GetFullPath(sceneFile), scenePath, StringComparison.OrdinalIgnoreCase)))
+                            LoadScene(sceneFile);
+                    }
+                }
+                else
+                {
+                    ImGui.TextDisabled("No Scenes folder in this project.");
+                }
                 ImGui.TreePop();
             }
             if (ImGui.TreeNode("Models"))
@@ -1257,8 +1285,16 @@ public sealed class EditorWindow : GameWindow
     }
     private void LoadScene(string path)
     {
-        if (!File.Exists(path)) { status = "Scene file not found: " + path; Log(status); return; }
-        try { scene = JsonSerializer.Deserialize<SceneDocument>(File.ReadAllText(path), new JsonSerializerOptions { IncludeFields = true }) ?? new SceneDocument(); selectedId = scene.Objects.FirstOrDefault()?.Id; status = "Loaded " + path; Log(status); }
+        string fullPath = Path.GetFullPath(path);
+        if (!File.Exists(fullPath)) { status = "Scene file not found: " + fullPath; Log(status); return; }
+        try
+        {
+            scene = JsonSerializer.Deserialize<SceneDocument>(File.ReadAllText(fullPath), new JsonSerializerOptions { IncludeFields = true }) ?? new SceneDocument();
+            scenePath = fullPath;
+            selectedId = scene.Objects.FirstOrDefault()?.Id;
+            status = "Loaded " + scenePath;
+            Log(status);
+        }
         catch (Exception ex) { status = "Load failed: " + ex.Message; Log(status); }
     }
     private void Log(string message) { log.Add($"[{DateTime.Now:HH:mm:ss}] {message}"); }
