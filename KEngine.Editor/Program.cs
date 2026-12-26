@@ -810,48 +810,146 @@ public sealed class EditorWindow : GameWindow
         }
     }
 
-    private void CreateScriptForObject(SceneObject target)
+    private void DrawCreateScriptPopup()
     {
+        if (!ImGui.BeginPopupModal("Create C# Script", ref scriptCreatePopupOpen, ImGuiWindowFlags.AlwaysAutoResize))
+            return;
+
+        ImGui.Text("Choose a class name for the new component.");
+        ImGui.SetNextItemWidth(300f);
+        ImGui.InputText("Script name", ref scriptNameInput, 128);
+        ImGui.TextDisabled("Example: RotateCube (the .cs extension is added automatically).");
+
+        if (!string.IsNullOrWhiteSpace(scriptCreateError))
+            ImGui.TextWrapped(scriptCreateError);
+
+        if (ImGui.Button("Create and Edit"))
+        {
+            var target = scene.Objects.FirstOrDefault(o => o.Id == scriptCreateTargetId);
+            if (target is null)
+            {
+                scriptCreateError = "The target scene object no longer exists.";
+            }
+            else if (CreateScriptForObject(target, scriptNameInput))
+            {
+                scriptCreatePopupOpen = false;
+                ImGui.CloseCurrentPopup();
+                OpenScript(target);
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            scriptCreatePopupOpen = false;
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.EndPopup();
+    }
+
+    private void DrawModelImportPopup()
+    {
+        if (!ImGui.BeginPopupModal("Import OBJ Model", ref modelImportPopupOpen, ImGuiWindowFlags.AlwaysAutoResize))
+            return;
+
+        ImGui.TextWrapped("Paste the full path to a Wavefront .obj file. The model will be copied into Assets/Models and added to the current scene.");
+        ImGui.SetNextItemWidth(440f);
+        ImGui.InputText("OBJ file", ref modelImportPath, 1024);
+
+        if (!string.IsNullOrWhiteSpace(modelImportError))
+            ImGui.TextWrapped(modelImportError);
+
+        if (ImGui.Button("Import and Create Object"))
+        {
+            if (ImportObjModel(modelImportPath))
+            {
+                modelImportPopupOpen = false;
+                ImGui.CloseCurrentPopup();
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            modelImportPopupOpen = false;
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.EndPopup();
+    }
+
+    private void DrawScriptEditorWindow()
+    {
+        if (!showScriptEditor)
+            return;
+
+        ImGui.SetNextWindowSize(new Vector2(760f, 560f), ImGuiCond.FirstUseEver);
+        if (ImGui.Begin("C# Script Editor", ref showScriptEditor))
+        {
+            ImGui.TextWrapped(scriptEditorPath);
+            ImGui.Separator();
+            ImGui.TextDisabled("Start() is called once. Update() is called every frame. DeltaTime is the elapsed time in seconds.");
+            float editorHeight = Math.Max(180f, ImGui.GetContentRegionAvail().Y - 38f);
+            if (ImGui.InputTextMultiline("##script-source", ref scriptEditorContent, 262144,
+                    new Vector2(-1f, editorHeight), ImGuiInputTextFlags.AllowTabInput))
+                scriptEditorDirty = true;
+
+            if (ImGui.Button("Save Script"))
+                SaveScriptEditor();
+            ImGui.SameLine();
+            if (ImGui.Button("Reload From Disk"))
+                ReloadScriptEditor();
+            ImGui.SameLine();
+            ImGui.TextDisabled(scriptEditorDirty ? "Unsaved changes" : "Saved");
+        }
+        ImGui.End();
+    }
+
+    private bool CreateScriptForObject(SceneObject target, string requestedName)
+    {
+        string className = requestedName.Trim();
+        if (className.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            className = Path.GetFileNameWithoutExtension(className);
+
+        if (!IsValidCSharpIdentifier(className))
+        {
+            scriptCreateError = "Use a C# name beginning with a letter or underscore, followed by letters, digits or underscores. Do not use spaces.";
+            return false;
+        }
+
         try
         {
             string scriptsDirectory = Path.Combine(AssetsDirectory, "Scripts");
             Directory.CreateDirectory(scriptsDirectory);
-
-            string identifier = new string(target.Name
-                .Where(ch => char.IsLetterOrDigit(ch) || ch == '_')
-                .ToArray());
-            if (string.IsNullOrWhiteSpace(identifier))
-                identifier = "GameObject";
-            if (char.IsDigit(identifier[0]))
-                identifier = "_" + identifier;
-
-            string typeName = identifier + "SpinScript";
-            string fileName = typeName + ".cs";
+            string fileName = className + ".cs";
             string fullPath = Path.Combine(scriptsDirectory, fileName);
-            int suffix = 2;
-            while (File.Exists(fullPath))
+
+            if (File.Exists(fullPath))
             {
-                fileName = typeName + suffix + ".cs";
-                fullPath = Path.Combine(scriptsDirectory, fileName);
-                suffix++;
+                scriptCreateError = "A script with this name already exists. Choose another name.";
+                return false;
             }
 
             string source = $$"""
                 using KEngine.Player;
 
-                public sealed class {{Path.GetFileNameWithoutExtension(fileName)}} : IKEngineScript
+                public sealed class {{className}} : IKEngineScript
                 {
+                    // Called once when the game starts.
                     public void Start(GameScriptContext context)
                     {
-                        context.Log("Script started");
+                        context.Log("{{className}} started on " + context.GameObject.Name);
                     }
 
+                    // Called every frame while the game is running.
                     public void Update(GameScriptContext context)
                     {
-                        // Rotate this object around the Y axis at 90 degrees per second.
-                        var rotation = context.GameObject.Rotation;
-                        rotation.Y += 90f * context.DeltaTime;
-                        context.GameObject.Rotation = rotation;
+                        // Put your game logic here.
+                        // Example: move the object one unit per second:
+                        // var position = context.GameObject.Position;
+                        // position.X += 1f * context.DeltaTime;
+                        // context.GameObject.Position = position;
                     }
                 }
                 """;
@@ -859,12 +957,45 @@ public sealed class EditorWindow : GameWindow
             File.WriteAllText(fullPath, source);
             target.ScriptPath = Path.Combine("Scripts", fileName).Replace('\\', '/');
             SaveScene();
-            Log("Created script: " + fullPath);
+            scriptCreateError = "";
+            Log($"Created {fileName} and attached it to {target.Name}.");
+            return true;
         }
         catch (Exception ex)
         {
-            Log("Script creation failed: " + ex.GetBaseException().Message);
+            scriptCreateError = ex.GetBaseException().Message;
+            Log("Script creation failed: " + scriptCreateError);
+            return false;
         }
+    }
+
+    private static bool IsValidCSharpIdentifier(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+
+        if (!(char.IsLetter(value[0]) || value[0] == '_'))
+            return false;
+
+        for (int i = 1; i < value.Length; i++)
+            if (!(char.IsLetterOrDigit(value[i]) || value[i] == '_'))
+                return false;
+
+        string[] keywords =
+        {
+            "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char",
+            "checked", "class", "const", "continue", "decimal", "default", "delegate",
+            "do", "double", "else", "enum", "event", "explicit", "extern", "false",
+            "finally", "fixed", "float", "for", "foreach", "goto", "if", "implicit",
+            "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
+            "new", "null", "object", "operator", "out", "override", "params", "private",
+            "protected", "public", "readonly", "ref", "return", "sbyte", "sealed",
+            " short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
+            "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked",
+            "unsafe", "ushort", "using", "virtual", "void", "volatile", "while"
+        };
+
+        return !keywords.Contains(value, StringComparer.Ordinal);
     }
 
     private void OpenScript(SceneObject target)
@@ -873,8 +1004,8 @@ public sealed class EditorWindow : GameWindow
             return;
 
         string fullPath = Path.GetFullPath(Path.Combine(AssetsDirectory, target.ScriptPath));
-        if (!fullPath.StartsWith(Path.GetFullPath(AssetsDirectory) + Path.DirectorySeparatorChar,
-                StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
+        string assetsRoot = Path.GetFullPath(AssetsDirectory) + Path.DirectorySeparatorChar;
+        if (!fullPath.StartsWith(assetsRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
         {
             Log("Script file was not found or its path is invalid: " + target.ScriptPath);
             return;
@@ -882,12 +1013,132 @@ public sealed class EditorWindow : GameWindow
 
         try
         {
-            Process.Start(new ProcessStartInfo { FileName = fullPath, UseShellExecute = true });
+            scriptEditorPath = fullPath;
+            scriptEditorContent = File.ReadAllText(fullPath);
+            scriptEditorDirty = false;
+            showScriptEditor = true;
         }
         catch (Exception ex)
         {
-            Log("Could not open script: " + ex.GetBaseException().Message);
+            Log("Could not read script: " + ex.GetBaseException().Message);
         }
+    }
+
+    private void SaveScriptEditor()
+    {
+        if (string.IsNullOrWhiteSpace(scriptEditorPath))
+            return;
+
+        try
+        {
+            File.WriteAllText(scriptEditorPath, scriptEditorContent);
+            scriptEditorDirty = false;
+            Log("Saved script: " + scriptEditorPath);
+        }
+        catch (Exception ex)
+        {
+            Log("Script save failed: " + ex.GetBaseException().Message);
+        }
+    }
+
+    private void ReloadScriptEditor()
+    {
+        if (scriptEditorDirty)
+            Log("Reloading script discards unsaved editor changes.");
+
+        try
+        {
+            scriptEditorContent = File.ReadAllText(scriptEditorPath);
+            scriptEditorDirty = false;
+        }
+        catch (Exception ex)
+        {
+            Log("Script reload failed: " + ex.GetBaseException().Message);
+        }
+    }
+
+    private bool ImportObjModel(string sourcePath)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+                throw new FileNotFoundException("Choose an existing .obj file.");
+
+            if (!string.Equals(Path.GetExtension(sourcePath), ".obj", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The first importer supports Wavefront .obj files only.");
+
+            string modelsDirectory = Path.Combine(AssetsDirectory, "Models");
+            Directory.CreateDirectory(modelsDirectory);
+
+            string fileName = Path.GetFileName(sourcePath);
+            string destination = Path.Combine(modelsDirectory, fileName);
+            string nameWithoutExtension = Path.GetFileNameWithoutExtension(fileName);
+            int suffix = 2;
+
+            while (File.Exists(destination))
+            {
+                fileName = $"{nameWithoutExtension}_{suffix++}.obj";
+                destination = Path.Combine(modelsDirectory, fileName);
+            }
+
+            File.Copy(sourcePath, destination);
+            float[] vertices = ObjMeshLoader.LoadTrianglePositions(destination);
+            var mesh = CreateImportedGpuModel(vertices);
+            importedModels[destination] = mesh;
+
+            var obj = new SceneObject
+            {
+                Name = Path.GetFileNameWithoutExtension(fileName),
+                Type = "Model",
+                ModelPath = Path.Combine("Models", fileName).Replace('\\', '/'),
+                Position = Vector3.Zero,
+                Rotation = Vector3.Zero,
+                Scale = Vector3.One
+            };
+
+            scene.Objects.Add(obj);
+            selectedId = obj.Id;
+            SaveScene();
+            Log($"Imported model {fileName} ({mesh.VertexCount / 3} triangles).");
+            modelImportError = "";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            modelImportError = ex.GetBaseException().Message;
+            Log("Model import failed: " + modelImportError);
+            return false;
+        }
+    }
+
+    private GpuModel CreateImportedGpuModel(float[] trianglePositions)
+    {
+        int meshVao = GL.GenVertexArray();
+        int meshVbo = GL.GenBuffer();
+        GL.BindVertexArray(meshVao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, meshVbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, trianglePositions.Length * sizeof(float), trianglePositions, BufferUsageHint.StaticDraw);
+        GL.EnableVertexAttribArray(0);
+        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+        GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+        return new GpuModel(meshVao, meshVbo, trianglePositions.Length / 3);
+    }
+
+    private GpuModel GetImportedGpuModel(string relativePath)
+    {
+        string fullPath = Path.GetFullPath(Path.Combine(AssetsDirectory, relativePath));
+        string assetsRoot = Path.GetFullPath(AssetsDirectory) + Path.DirectorySeparatorChar;
+        if (!fullPath.StartsWith(assetsRoot, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Model path is outside the Assets folder.");
+
+        if (importedModels.TryGetValue(fullPath, out var cached))
+            return cached;
+
+        float[] vertices = ObjMeshLoader.LoadTrianglePositions(fullPath);
+        var loaded = CreateImportedGpuModel(vertices);
+        importedModels.Add(fullPath, loaded);
+        return loaded;
     }
 
     private static void CopyDirectory(string source, string destination)
