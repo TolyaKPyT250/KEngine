@@ -142,7 +142,7 @@ public sealed class EditorWindow : GameWindow
                 if (KeyboardState.IsKeyDown(Keys.E)) movement += Vector3.UnitY;
                 if (KeyboardState.IsKeyDown(Keys.Q)) movement -= Vector3.UnitY;
 
-                if (movement.LengthSquared > 0f)
+                if (movement.LengthSquared() > 0f)
                 {
                     movement = Vector3.Normalize(movement);
                     float speed = KeyboardState.IsKeyDown(Keys.LeftShift) ||
