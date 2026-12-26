@@ -33,17 +33,19 @@ jobs:
       - name: Build
         run: dotnet build KEngine.sln --configuration Release --no-restore
 
-      - name: Publish Windows game
+      - name: Publish NEON CIRCUIT (Windows x64)
         shell: pwsh
         run: |
-          dotnet publish KEngine.Player/KEngine.Player.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishTrimmed=false --output artifacts/KEngine-Windows-x64
-          Copy-Item -Path KEngine.Editor/Assets -Destination artifacts/KEngine-Windows-x64/Assets -Recurse -Force
-          Compress-Archive -Path artifacts/KEngine-Windows-x64/* -DestinationPath artifacts/KEngine-Windows-x64.zip -Force
+          dotnet publish KEngine.Player/KEngine.Player.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishTrimmed=false --output artifacts/NEON-CIRCUIT-Windows-x64
+          Copy-Item -Path Games/NeonCircuit/Assets -Destination artifacts/NEON-CIRCUIT-Windows-x64/Assets -Recurse -Force
+          Compress-Archive -Path artifacts/NEON-CIRCUIT-Windows-x64/* -DestinationPath artifacts/NEON-CIRCUIT-Windows-x64.zip -Force
 
-      - name: Upload Windows game
+      - name: Upload NEON CIRCUIT game
         uses: actions/upload-artifact@v4
         with:
-          name: KEngine-Windows-x64
-          path: artifacts/KEngine-Windows-x64.zip
+          name: NEON-CIRCUIT-Windows-x64
+          path: artifacts/NEON-CIRCUIT-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
           if-no-files-found: error
           retention-days: 14
