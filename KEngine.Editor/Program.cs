@@ -423,13 +423,13 @@ public sealed class EditorWindow : GameWindow
     private void SaveScene()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(scenePath)!);
-        File.WriteAllText(scenePath, JsonSerializer.Serialize(scene, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(scenePath, JsonSerializer.Serialize(scene, new JsonSerializerOptions { WriteIndented = true, IncludeFields = true }));
         status = "Saved " + scenePath; Log(status);
     }
     private void LoadScene(string path)
     {
         if (!File.Exists(path)) { status = "Scene file not found: " + path; Log(status); return; }
-        try { scene = JsonSerializer.Deserialize<SceneDocument>(File.ReadAllText(path)) ?? new SceneDocument(); selectedId = scene.Objects.FirstOrDefault()?.Id; status = "Loaded " + path; Log(status); }
+        try { scene = JsonSerializer.Deserialize<SceneDocument>(File.ReadAllText(path), new JsonSerializerOptions { IncludeFields = true }) ?? new SceneDocument(); selectedId = scene.Objects.FirstOrDefault()?.Id; status = "Loaded " + path; Log(status); }
         catch (Exception ex) { status = "Load failed: " + ex.Message; Log(status); }
     }
     private void Log(string message) { log.Add($"[{DateTime.Now:HH:mm:ss}] {message}"); }
