@@ -63,6 +63,7 @@ public sealed class EditorWindow : GameWindow
     private bool orbiting;
     private bool sceneViewHovered;
     private bool cursorCaptured;
+    private bool blockFlyCaptureUntilRelease;
     private Process? gameProcess;
     private Process? buildProcess;
     private readonly ConcurrentQueue<string> pendingBuildOutput = new();
@@ -150,10 +151,16 @@ public sealed class EditorWindow : GameWindow
             playing = false;
         }
 
+        bool rightButtonDown = MouseState.IsButtonDown(MouseButton.Right);
+
+        if (!rightButtonDown)
+            blockFlyCaptureUntilRelease = false;
+
         if (KeyboardState.IsKeyPressed(Keys.Escape) && cursorCaptured)
         {
             CursorState = OpenTK.Windowing.Common.CursorState.Normal;
             cursorCaptured = false;
+            blockFlyCaptureUntilRelease = true;
         }
 
         if (KeyboardState.IsKeyDown(Keys.LeftControl) && KeyboardState.IsKeyPressed(Keys.S))
@@ -164,17 +171,20 @@ public sealed class EditorWindow : GameWindow
         if (MouseState.IsButtonReleased(MouseButton.Middle))
             orbiting = false;
 
-        bool flyLook = sceneViewHovered && MouseState.IsButtonDown(MouseButton.Right);
-        if (flyLook && !cursorCaptured)
+        if (sceneViewHovered && rightButtonDown && !cursorCaptured && !blockFlyCaptureUntilRelease)
         {
             CursorState = OpenTK.Windowing.Common.CursorState.Grabbed;
             cursorCaptured = true;
         }
-        else if (!flyLook && cursorCaptured)
+        else if (!rightButtonDown && cursorCaptured)
         {
             CursorState = OpenTK.Windowing.Common.CursorState.Normal;
             cursorCaptured = false;
         }
+
+        // Once captured, RMB fly mode remains active even if the hidden pointer
+        // crosses over another ImGui panel. Releasing RMB always restores it.
+        bool flyLook = cursorCaptured;
 
         if (sceneViewHovered && KeyboardState.IsKeyPressed(Keys.F))
         {
