@@ -507,8 +507,11 @@ internal sealed class PlayerGameWindow : GameWindow
         }
 
         var view = Matrix4.LookAt(eye, eye + forward, up);
+        float fieldOfView = mainCamera is not null && mainCamera.FieldOfView is >= 20f and <= 120f
+            ? mainCamera.FieldOfView
+            : 60f;
         var projection = Matrix4.CreatePerspectiveFieldOfView(
-            MathHelper.DegreesToRadians(60f),
+            MathHelper.DegreesToRadians(fieldOfView),
             Math.Max(1f, (float)ClientSize.X / ClientSize.Y),
             0.1f,
             500f);
@@ -625,8 +628,8 @@ internal sealed class PlayerGameWindow : GameWindow
     {
         cursorCaptured = captured;
         CursorState = captured
-            ? CursorState.Grabbed
-            : CursorState.Normal;
+            ? OpenTK.Windowing.Common.CursorState.Grabbed
+            : OpenTK.Windowing.Common.CursorState.Normal;
     }
 
     private void LoadScripts()
@@ -692,7 +695,7 @@ internal sealed class PlayerGameWindow : GameWindow
         if (importedModels.TryGetValue(fullPath, out var cached))
             return cached;
 
-        float[] vertices = ObjMeshLoader.LoadTrianglePositions(fullPath);
+        float[] vertices = GameModelImporter.LoadTrianglePositions(fullPath);
         int meshVao = GL.GenVertexArray();
         int meshVbo = GL.GenBuffer();
         GL.BindVertexArray(meshVao);
