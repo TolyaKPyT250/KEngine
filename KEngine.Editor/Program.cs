@@ -754,7 +754,7 @@ public sealed class EditorWindow : GameWindow
                 suffix++;
             }
 
-            string source = $"""
+            string source = $$"""
                 using KEngine.Player;
 
                 public sealed class {{Path.GetFileNameWithoutExtension(fileName)}} : IKEngineScript
