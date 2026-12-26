@@ -15,6 +15,8 @@ if (-not (Test-Path $scene)) {
     if ($LASTEXITCODE -ne 0) { throw "Unity scene manifest generation failed." }
     python (Join-Path $gameRoot "Tools\convert_scene.py") --manifest (Join-Path $gameRoot "Assets\Scenes\SampleScene.RebuildManifest.json") --output $scene
     if ($LASTEXITCODE -ne 0) { throw "KEngine scene conversion failed." }
+    python (Join-Path $gameRoot "Tools\expand_prefabs.py") --manifest (Join-Path $gameRoot "Assets\Scenes\SampleScene.RebuildManifest.json") --scene $scene --unity-assets (Join-Path $unityProject "Assets")
+    if ($LASTEXITCODE -ne 0) { throw "Nested prefab expansion failed." }
     $originalAssets = Join-Path $assets "OriginalUnity\Assets"
     New-Item -ItemType Directory -Force $originalAssets | Out-Null
     Copy-Item (Join-Path $unityProject "Assets\*") $originalAssets -Recurse -Force
