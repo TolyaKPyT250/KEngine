@@ -48,6 +48,8 @@ public sealed class EditorWindow : GameWindow
     private readonly string scenePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Assets", "Scenes", "MainScene.json"));
     private ImGuiController? gui;
     private int shader, vao, vbo, ebo, instanceVbo;
+    private int sceneFramebuffer, sceneColorTexture, sceneDepthBuffer;
+    private int sceneTextureWidth, sceneTextureHeight;
     private int viewLocation, projectionLocation;
     private float[] instanceData = Array.Empty<float>();
     private float yaw = -0.65f, pitch = 0.35f, distance = 8f;
@@ -104,8 +106,9 @@ public sealed class EditorWindow : GameWindow
     protected override void OnRenderFrame(FrameEventArgs args)
     {
         base.OnRenderFrame(args);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        GL.Viewport(0, 0, ClientSize.X, ClientSize.Y);
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
-        RenderScene();
         gui!.Update(this, (float)args.Time);
         DrawEditorUI();
         gui.Render();
@@ -194,8 +197,17 @@ public sealed class EditorWindow : GameWindow
         }
         ImGui.End();
 
-        ImGui.Begin("Scene View", ImGuiWindowFlags.NoBackground);
+        ImGui.Begin("Scene View");
         ImGui.TextDisabled("MMB: orbit   |   Scroll: zoom   |   Select objects in Hierarchy");
+        var sceneSize = ImGui.GetContentRegionAvail();
+        int renderWidth = Math.Max(1, (int)sceneSize.X);
+        int renderHeight = Math.Max(1, (int)sceneSize.Y);
+        if (sceneSize.X > 1 && sceneSize.Y > 1)
+        {
+            EnsureSceneFramebuffer(renderWidth, renderHeight);
+            RenderScene(renderWidth, renderHeight);
+            ImGui.Image((IntPtr)sceneColorTexture, sceneSize, new Vector2(0, 1), new Vector2(1, 0));
+        }
         ImGui.End();
 
         if (showProject)
@@ -224,11 +236,57 @@ public sealed class EditorWindow : GameWindow
         ImGui.End();
     }
 
-    private void RenderScene()
+    private void EnsureSceneFramebuffer(int width, int height)
     {
+        if (sceneFramebuffer != 0 && sceneTextureWidth == width && sceneTextureHeight == height)
+            return;
+
+        if (sceneFramebuffer != 0)
+        {
+            GL.DeleteFramebuffer(sceneFramebuffer);
+            GL.DeleteTexture(sceneColorTexture);
+            GL.DeleteRenderbuffer(sceneDepthBuffer);
+        }
+
+        sceneTextureWidth = width;
+        sceneTextureHeight = height;
+        sceneFramebuffer = GL.GenFramebuffer();
+        sceneColorTexture = GL.GenTexture();
+        sceneDepthBuffer = GL.GenRenderbuffer();
+
+        GL.BindTexture(TextureTarget.Texture2D, sceneColorTexture);
+        GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, width, height, 0,
+            PixelFormat.Rgba, PixelType.UnsignedByte, IntPtr.Zero);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFramebuffer);
+        GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
+            TextureTarget.Texture2D, sceneColorTexture, 0);
+        GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, sceneDepthBuffer);
+        GL.RenderbufferStorage(RenderbufferTarget.Renderbuffer, RenderbufferStorage.DepthComponent24, width, height);
+        GL.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
+            RenderbufferTarget.Renderbuffer, sceneDepthBuffer);
+
+        var framebufferStatus = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        GL.BindTexture(TextureTarget.Texture2D, 0);
+        if (framebufferStatus != FramebufferErrorCode.FramebufferComplete)
+            throw new InvalidOperationException($"Scene framebuffer is incomplete: {framebufferStatus}");
+    }
+
+    private void RenderScene(int width, int height)
+    {
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFramebuffer);
+        GL.Viewport(0, 0, width, height);
+        GL.ClearColor(0.105f, 0.115f, 0.135f, 1f);
+        GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+
         var eye = new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
         var view = Matrix4.LookAt(new OpenTK.Mathematics.Vector3(eye.X, eye.Y, eye.Z), OpenTK.Mathematics.Vector3.Zero, OpenTK.Mathematics.Vector3.UnitY);
-        var projection = Matrix4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(60), Math.Max(1f, (float)ClientSize.X / ClientSize.Y), 0.1f, 500f);
+        var projection = Matrix4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(60), Math.Max(1f, (float)width / height), 0.1f, 500f);
         GL.UseProgram(shader);
         GL.UniformMatrix4(viewLocation, true, ref view);
         GL.UniformMatrix4(projectionLocation, true, ref projection);
@@ -268,6 +326,8 @@ public sealed class EditorWindow : GameWindow
         GL.BufferData(BufferTarget.ArrayBuffer, requiredFloats * sizeof(float), instanceData, BufferUsageHint.StreamDraw);
         GL.DrawElementsInstanced(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero, instanceCount);
         GL.BindVertexArray(0);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        GL.Viewport(0, 0, ClientSize.X, ClientSize.Y);
     }
 
     private void AddObject(string type)
