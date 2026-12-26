@@ -91,6 +91,7 @@ public sealed class EditorWindow : GameWindow
     private string sceneDiagnostic = "Scene renderer not initialized";
     private int modelLocation, viewLocation, projectionLocation, colorLocation, textureLocation, useTextureLocation;
     private readonly Dictionary<string, int> materialTextureCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string?> resolvedTexturePaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> missingTexturePaths = new(StringComparer.OrdinalIgnoreCase);
     private int cameraLineVao, cameraLineVbo, cameraLineVertexCount;
     private readonly Dictionary<string, GpuModel> importedModels = new(StringComparer.OrdinalIgnoreCase);
@@ -1394,16 +1395,17 @@ public sealed class EditorWindow : GameWindow
 
         string fileName = Path.GetFileName(cleaned);
         if (string.IsNullOrWhiteSpace(fileName)) return null;
-        string cacheKey = "resolve:" + fileName;
-        if (materialTextureCache.TryGetValue(cacheKey, out int cachedMarker))
-            return cachedMarker == -1 ? null : Path.GetFullPath(Path.Combine(AssetsDirectory, fileName));
+        if (resolvedTexturePaths.TryGetValue(fileName, out var cachedPath)) return cachedPath;
         try
         {
             string? found = Directory.EnumerateFiles(AssetsDirectory, fileName, SearchOption.AllDirectories).FirstOrDefault();
+            resolvedTexturePaths[fileName] = found;
             if (found is not null) return found;
         }
         catch (Exception ex) { Log("Texture search warning: " + ex.Message); }
-        missingTexturePaths.Add(fileName);
+        if (missingTexturePaths.Add(fileName))
+            Log("Texture not found in Assets: " + fileName);
+        resolvedTexturePaths[fileName] = null;
         return null;
     }
 
@@ -1413,28 +1415,36 @@ public sealed class EditorWindow : GameWindow
         if (path is null) return 0;
         if (materialTextureCache.TryGetValue(path, out int existing)) return existing;
 
-        using var stream = File.OpenRead(path);
-        var image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
-        byte[] pixels = image.Data;
-        int rowBytes = image.Width * 4;
-        var flipped = new byte[pixels.Length];
-        for (int y = 0; y < image.Height; y++)
-            Buffer.BlockCopy(pixels, y * rowBytes, flipped, (image.Height - 1 - y) * rowBytes, rowBytes);
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+            byte[] pixels = image.Data;
+            int rowBytes = image.Width * 4;
+            var flipped = new byte[pixels.Length];
+            for (int y = 0; y < image.Height; y++)
+                Buffer.BlockCopy(pixels, y * rowBytes, flipped, (image.Height - 1 - y) * rowBytes, rowBytes);
 
-        int texture = GL.GenTexture();
-        GL.BindTexture(TextureTarget.Texture2D, texture);
-        GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
-        GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, image.Width, image.Height, 0,
-            PixelFormat.Rgba, PixelType.UnsignedByte, flipped);
-        GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
-        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
-        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
-        GL.BindTexture(TextureTarget.Texture2D, 0);
-        materialTextureCache[path] = texture;
-        Log("Loaded texture: " + Path.GetRelativePath(AssetsDirectory, path));
-        return texture;
+            int texture = GL.GenTexture();
+            GL.BindTexture(TextureTarget.Texture2D, texture);
+            GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
+            GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, image.Width, image.Height, 0,
+                PixelFormat.Rgba, PixelType.UnsignedByte, flipped);
+            GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
+            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
+            GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
+            GL.BindTexture(TextureTarget.Texture2D, 0);
+            materialTextureCache[path] = texture;
+            Log("Loaded texture: " + Path.GetRelativePath(AssetsDirectory, path));
+            return texture;
+        }
+        catch (Exception ex)
+        {
+            Log($"Texture import failed ({Path.GetFileName(path)}): {ex.GetBaseException().Message}");
+            return 0;
+        }
     }
 
     private void CopyNearbyModelTextures(string sourceModelPath)
@@ -1567,12 +1577,12 @@ public sealed class EditorWindow : GameWindow
 
     private void CreateShader()
     {
-        const string vs = "#version 330 core\\n" +
+        const string vs = "#version 330 core\n" +
             "layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUv; " +
             "uniform mat4 model; uniform mat4 view; uniform mat4 projection; out vec2 uv; " +
             "void main(){ uv=aUv; gl_Position = vec4(aPos, 1.0) * model * view * projection; }";
 
-        const string fs = "#version 330 core\\n" +
+        const string fs = "#version 330 core\n" +
             "in vec2 uv; uniform vec4 objectColor; uniform sampler2D diffuseTexture; uniform int useTexture; " +
             "out vec4 FragColor; " +
             "void main(){ vec4 base=objectColor; if(useTexture==1) base*=texture(diffuseTexture,uv); FragColor=base; }";
