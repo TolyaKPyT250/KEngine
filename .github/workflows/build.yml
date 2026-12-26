@@ -30,7 +30,7 @@ jobs:
           python-version: "3.12"
 
       - name: Validate SHUNT conversion tools
-        run: python -m py_compile Games/SHUNT/Tools/rebuild_scene.py Games/SHUNT/Tools/convert_scene.py
+        run: python -m py_compile Games/SHUNT/Tools/rebuild_scene.py Games/SHUNT/Tools/convert_scene.py Games/SHUNT/Tools/validate_scene.py Games/SHUNT/Tools/expand_prefabs.py
 
       - name: Rebuild SHUNT source scenes
         shell: pwsh
@@ -39,6 +39,8 @@ jobs:
           python Games/SHUNT/Tools/convert_scene.py --manifest Games/SHUNT/Assets/Scenes/SampleScene.RebuildManifest.json --output Games/SHUNT/Assets/Scenes/SampleScene.KEngine.json
           python Games/SHUNT/Tools/rebuild_scene.py --unity-project Games/SHUNT/UnitySource --scene Assets/Scenes/MainMenu.unity --output Games/SHUNT/Assets/Scenes/MainMenu.RebuildManifest.json
           python Games/SHUNT/Tools/convert_scene.py --manifest Games/SHUNT/Assets/Scenes/MainMenu.RebuildManifest.json --output Games/SHUNT/Assets/Scenes/MainMenu.KEngine.json
+
+          python Games/SHUNT/Tools/expand_prefabs.py --manifest Games/SHUNT/Assets/Scenes/SampleScene.RebuildManifest.json --scene Games/SHUNT/Assets/Scenes/SampleScene.KEngine.json --unity-assets Games/SHUNT/UnitySource/Assets --report artifacts/SHUNT-prefab-expansion.json
           python Games/SHUNT/Tools/validate_scene.py --scene Games/SHUNT/Assets/Scenes/SampleScene.KEngine.json --assets Games/SHUNT/Assets --report artifacts/SHUNT-SampleScene-validation.json
           python Games/SHUNT/Tools/validate_scene.py --scene Games/SHUNT/Assets/Scenes/MainMenu.KEngine.json --assets Games/SHUNT/Assets
 
