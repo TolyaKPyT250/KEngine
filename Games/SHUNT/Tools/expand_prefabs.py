@@ -18,8 +18,12 @@ SOURCE_RE = re.compile(r"(?m)^\s*m_SourcePrefab:\s*\{fileID:\s*\d+,\s*guid:\s*([
 MOD_RE = re.compile(r"(?ms)^\s*-\s*target:\s*(\{[^}]+\})\s*\n(.*?)(?=^\s*-\s*target:|^\s*m_RemovedComponents:|^\s*m_RemovedGameObjects:|^\s*m_AddedGameObjects:|^\s*m_AddedComponents:|^\s*m_SourcePrefab:)")
 COMPONENT_RE = re.compile(r"(?m)^--- !u!(\d+) &(-?\d+)")
 def scene_vec(obj: dict[str, Any], key: str, default: tuple[float,float,float]) -> list[float]:
-    value = obj.get(key) or {}
-    return [float(value.get(a, d)) for a,d in zip("XYZ", default)]
+    value = obj.get(key)
+    if isinstance(value, dict):
+        return [float(value.get(axis, fallback)) for axis, fallback in zip("XYZ", default)]
+    if isinstance(value, (list, tuple)) and len(value) >= 3:
+        return [float(value[i]) for i in range(3)]
+    return list(default)
 
 def overrides(text: str) -> dict[str, str]:
     result: dict[str,str] = {}
