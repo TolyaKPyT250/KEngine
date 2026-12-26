@@ -399,12 +399,15 @@ public sealed class EditorWindow : GameWindow
             if (ImGui.InputText("Name", ref name, 128)) selected.Name = name;
             ImGui.Separator();
             ImGui.Text("Transform");
+            // InputFloat3 provides three directly editable numeric fields (X, Y, Z).
+            // Users can click a field, type an exact value, and press Enter to apply it.
             var p = selected.Position;
-            if (ImGui.DragFloat3("Position", ref p, 0.05f)) selected.Position = p;
+            if (ImGui.InputFloat3("Position", ref p, "%.3f")) selected.Position = p;
             var r = selected.Rotation;
-            if (ImGui.DragFloat3("Rotation", ref r, 0.5f)) selected.Rotation = r;
+            if (ImGui.InputFloat3("Rotation", ref r, "%.3f")) selected.Rotation = r;
             var s = selected.Scale;
-            if (ImGui.DragFloat3("Scale", ref s, 0.05f, 0.01f, 100f)) selected.Scale = s;
+            if (ImGui.InputFloat3("Scale", ref s, "%.3f")) selected.Scale = s;
+            ImGui.TextDisabled("Enter exact values in X / Y / Z fields.");
             ImGui.Separator();
             ImGui.Text("Components");
             ImGui.TextDisabled("Transform (built-in)");
