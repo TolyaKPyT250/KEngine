@@ -267,6 +267,14 @@ public sealed class EditorWindow : GameWindow
         if (cursorCaptured)
             CursorState = OpenTK.Windowing.Common.CursorState.Normal;
         StopGame();
+        foreach (var model in importedModels.Values)
+        {
+            GL.DeleteVertexArray(model.Vao);
+            GL.DeleteBuffer(model.Vbo);
+        }
+        importedModels.Clear();
+        if (cameraLineVao != 0) GL.DeleteVertexArray(cameraLineVao);
+        if (cameraLineVbo != 0) GL.DeleteBuffer(cameraLineVbo);
         if (buildProcess is not null)
         {
             try
@@ -567,30 +575,63 @@ public sealed class EditorWindow : GameWindow
         GL.UniformMatrix4(projectionLocation, true, ref projection);
 
         int drawCount = 0;
-        GL.BindVertexArray(vao);
 
         foreach (var obj in scene.Objects)
         {
-            if (obj.Type is "Camera" or "Light" or "Empty")
+            if (obj.Type is "Light" or "Empty")
                 continue;
+
+            var rotation =
+                Matrix4.CreateRotationX(MathHelper.DegreesToRadians(obj.Rotation.X)) *
+                Matrix4.CreateRotationY(MathHelper.DegreesToRadians(obj.Rotation.Y)) *
+                Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(obj.Rotation.Z));
+
+            var objectTransform = rotation *
+                Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z);
+
+            bool selected = selectedId == obj.Id;
+
+            if (obj.Type == "Camera")
+            {
+                // Camera body.
+                var bodyModel = Matrix4.CreateScale(0.28f, 0.22f, 0.20f) * objectTransform;
+                GL.UniformMatrix4(modelLocation, true, ref bodyModel);
+                GL.Uniform4(colorLocation, 0.20f, 0.82f, 0.95f, 1f);
+                GL.BindVertexArray(vao);
+                GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+
+                // Frustum points forward along the camera's local -Z axis.
+                GL.UniformMatrix4(modelLocation, true, ref objectTransform);
+                GL.BindVertexArray(cameraLineVao);
+                GL.LineWidth(2f);
+                GL.DrawArrays(PrimitiveType.Lines, 0, cameraLineVertexCount);
+                drawCount += 2;
+                continue;
+            }
 
             var model =
                 Matrix4.CreateScale(obj.Scale.X, obj.Scale.Y, obj.Scale.Z) *
-                Matrix4.CreateRotationX(MathHelper.DegreesToRadians(obj.Rotation.X)) *
-                Matrix4.CreateRotationY(MathHelper.DegreesToRadians(obj.Rotation.Y)) *
-                Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(obj.Rotation.Z)) *
-                Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z);
+                objectTransform;
 
             GL.UniformMatrix4(modelLocation, true, ref model);
-
-            bool selected = selectedId == obj.Id;
             GL.Uniform4(colorLocation,
                 selected ? 1f : 0.35f,
                 selected ? 0.67f : 0.65f,
                 selected ? 0.18f : 0.9f,
                 1f);
 
-            GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+            if (!string.IsNullOrWhiteSpace(obj.ModelPath))
+            {
+                var imported = GetImportedGpuModel(obj.ModelPath);
+                GL.BindVertexArray(imported.Vao);
+                GL.DrawArrays(PrimitiveType.Triangles, 0, imported.VertexCount);
+            }
+            else
+            {
+                GL.BindVertexArray(vao);
+                GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+            }
+
             drawCount++;
         }
 
@@ -1202,6 +1243,29 @@ public sealed class EditorWindow : GameWindow
         GL.EnableVertexAttribArray(0);
         GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
 
+        GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+
+        float[] cameraLines =
+        {
+            0f, 0f, 0f,  -0.55f, -0.36f, -0.9f,
+            0f, 0f, 0f,   0.55f, -0.36f, -0.9f,
+            0f, 0f, 0f,  -0.55f,  0.36f, -0.9f,
+            0f, 0f, 0f,   0.55f,  0.36f, -0.9f,
+            -0.55f, -0.36f, -0.9f,  0.55f, -0.36f, -0.9f,
+             0.55f, -0.36f, -0.9f,  0.55f,  0.36f, -0.9f,
+             0.55f,  0.36f, -0.9f, -0.55f,  0.36f, -0.9f,
+            -0.55f,  0.36f, -0.9f, -0.55f, -0.36f, -0.9f
+        };
+
+        cameraLineVertexCount = cameraLines.Length / 3;
+        cameraLineVao = GL.GenVertexArray();
+        cameraLineVbo = GL.GenBuffer();
+        GL.BindVertexArray(cameraLineVao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, cameraLineVbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, cameraLines.Length * sizeof(float), cameraLines, BufferUsageHint.StaticDraw);
+        GL.EnableVertexAttribArray(0);
+        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
         GL.BindVertexArray(0);
         GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
     }
