@@ -293,7 +293,12 @@ public sealed class EditorWindow : GameWindow
 
         // Один instance buffer и один draw call вместо отдельного draw call на каждый объект.
         int instanceCount = scene.Objects.Count(o => o.Type is not ("Camera" or "Light" or "Empty"));
-        if (instanceCount == 0) return;
+        if (instanceCount == 0)
+        {
+            GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+            GL.Viewport(0, 0, ClientSize.X, ClientSize.Y);
+            return;
+        }
 
         int requiredFloats = instanceCount * 13; // position(3), rotation(3), scale(3), color(4)
         if (instanceData.Length < requiredFloats)
