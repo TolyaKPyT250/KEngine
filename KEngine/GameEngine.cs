@@ -62,7 +62,7 @@ namespace KEngine
         private Image playerTexture = null!;
 
         private bool isCameraLocked = false;
-        private float playerSpeed = 0.15f;
+        private const float playerSpeed = 9.0f; // единиц в секунду
 
         // Статистика
         private Clock frameClock = new Clock();
@@ -175,16 +175,16 @@ namespace KEngine
 
             while (window!.IsOpen)
             {
-                float deltaTime = frameClock.Restart().AsSeconds();
-                fps = 1.0f / deltaTime;
+                float deltaTime = Math.Clamp(frameClock.Restart().AsSeconds(), 0f, 0.1f);
+                fps = deltaTime > 0f ? 1.0f / deltaTime : 0f;
 
                 window.DispatchEvents();
                 if (Keyboard.IsKeyPressed(Keyboard.Key.Tab)) window.Close();
 
                 HandleInput(ref fPressed, ref gPressed);
 
-                if (!isCameraLocked) camera.Update(window);
-                else UpdatePlayerMovement();
+                if (!isCameraLocked) camera.Update(window, deltaTime);
+                else UpdatePlayerMovement(deltaTime);
 
                 // Очистка буферов
                 Array.Fill(depthBuffer, float.MaxValue);
@@ -196,7 +196,7 @@ namespace KEngine
                 {
                     // Пример простой анимации для куба
                     if (obj.Name == "Decorative Cube")
-                        obj.Rotation = new Vector3(0, obj.Rotation.Y + 0.02f, 0);
+                        obj.Rotation = new Vector3(0, obj.Rotation.Y + 1.2f * deltaTime, 0);
 
                     TriangleRasterizer.RenderMesh(
                         obj.Mesh,
@@ -243,15 +243,16 @@ namespace KEngine
             else gPressed = false;
         }
 
-        private void UpdatePlayerMovement()
+        private void UpdatePlayerMovement(float deltaTime)
         {
+            float movement = playerSpeed * deltaTime;
             Vector3 pos = playerEntity.Position;
-            if (Keyboard.IsKeyPressed(Keyboard.Key.W)) pos.Z -= playerSpeed;
-            if (Keyboard.IsKeyPressed(Keyboard.Key.S)) pos.Z += playerSpeed;
-            if (Keyboard.IsKeyPressed(Keyboard.Key.A)) pos.X -= playerSpeed;
-            if (Keyboard.IsKeyPressed(Keyboard.Key.D)) pos.X += playerSpeed;
-            if (Keyboard.IsKeyPressed(Keyboard.Key.Space)) pos.Y += playerSpeed;
-            if (Keyboard.IsKeyPressed(Keyboard.Key.LControl)) pos.Y -= playerSpeed;
+            if (Keyboard.IsKeyPressed(Keyboard.Key.W)) pos.Z -= movement;
+            if (Keyboard.IsKeyPressed(Keyboard.Key.S)) pos.Z += movement;
+            if (Keyboard.IsKeyPressed(Keyboard.Key.A)) pos.X -= movement;
+            if (Keyboard.IsKeyPressed(Keyboard.Key.D)) pos.X += movement;
+            if (Keyboard.IsKeyPressed(Keyboard.Key.Space)) pos.Y += movement;
+            if (Keyboard.IsKeyPressed(Keyboard.Key.LControl)) pos.Y -= movement;
             playerEntity.Position = pos;
         }
     }
