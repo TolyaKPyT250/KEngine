@@ -8,6 +8,7 @@ using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
 using OpenTK.Windowing.GraphicsLibraryFramework;
 using NVector3 = System.Numerics.Vector3;
+using NVector4 = System.Numerics.Vector4;
 using OVector3 = OpenTK.Mathematics.Vector3;
 
 namespace KEngine.Player;
@@ -22,6 +23,9 @@ public sealed class SceneObject
     public NVector3 Scale { get; set; } = NVector3.One;
     public string ScriptPath { get; set; } = "";
     public string ModelPath { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public bool Visible { get; set; } = true;
+    public NVector4 Color { get; set; } = new NVector4(0.35f, 0.68f, 0.92f, 1f);
 }
 
 public sealed class SceneDocument
@@ -30,19 +34,61 @@ public sealed class SceneDocument
     public List<SceneObject> Objects { get; set; } = new();
 }
 
+public enum GameKey
+{
+    W, A, S, D, Up, Down, Left, Right, Space, Shift, Escape
+}
+
+public sealed class GameInput
+{
+    private readonly Func<GameKey, bool> isKeyDown;
+    internal GameInput(Func<GameKey, bool> isKeyDown) => this.isKeyDown = isKeyDown;
+    public bool IsKeyDown(GameKey key) => isKeyDown(key);
+}
+
 public sealed class GameScriptContext
 {
+    private readonly Action<string> logger;
+    private readonly Action<string> setWindowTitle;
+
     public SceneObject GameObject { get; }
+    public IReadOnlyList<SceneObject> Objects { get; }
+    public GameInput Input { get; }
     public float DeltaTime { get; internal set; }
     public float Time { get; internal set; }
-    private readonly Action<string> logger;
 
-    public GameScriptContext(SceneObject gameObject, Action<string> logger)
+    internal GameScriptContext(
+        SceneObject gameObject,
+        IReadOnlyList<SceneObject> objects,
+        GameInput input,
+        Action<string> logger,
+        Action<string> setWindowTitle)
     {
         GameObject = gameObject;
+        Objects = objects;
+        Input = input;
         this.logger = logger;
+        this.setWindowTitle = setWindowTitle;
     }
 
+    public SceneObject? FindObject(string name) =>
+        Objects.FirstOrDefault(o => string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    public IEnumerable<SceneObject> FindByTag(string tag) =>
+        Objects.Where(o => string.Equals(o.Tag, tag, StringComparison.OrdinalIgnoreCase));
+
+    public bool OverlapsXZ(SceneObject a, SceneObject b, float padding = 0f)
+    {
+        float halfAx = MathF.Abs(a.Scale.X) * 0.5f + padding;
+        float halfAz = MathF.Abs(a.Scale.Z) * 0.5f + padding;
+        float halfBx = MathF.Abs(b.Scale.X) * 0.5f;
+        float halfBz = MathF.Abs(b.Scale.Z) * 0.5f;
+
+        return MathF.Abs(a.Position.X - b.Position.X) <= halfAx + halfBx &&
+               MathF.Abs(a.Position.Z - b.Position.Z) <= halfAz + halfBz;
+    }
+
+    public void SetWindowTitle(string title) => setWindowTitle(title);
     public void Log(string message) => logger($"[{GameObject.Name}] {message}");
 }
 
@@ -239,7 +285,7 @@ internal sealed class PlayerGameWindow : GameWindow
 
         foreach (var obj in scene.Objects)
         {
-            if (obj.Type is "Camera" or "Light" or "Empty")
+            if (!obj.Visible || obj.Type is "Camera" or "Light" or "Empty")
                 continue;
 
             var model =
@@ -250,7 +296,7 @@ internal sealed class PlayerGameWindow : GameWindow
                 Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z);
 
             GL.UniformMatrix4(modelLocation, true, ref model);
-            GL.Uniform4(colorLocation, 0.35f, 0.68f, 0.92f, 1f);
+            GL.Uniform4(colorLocation, obj.Color.X, obj.Color.Y, obj.Color.Z, obj.Color.W);
 
             if (!string.IsNullOrWhiteSpace(obj.ModelPath))
             {
@@ -309,6 +355,22 @@ internal sealed class PlayerGameWindow : GameWindow
         }
     }
 
+    private bool IsGameKeyDown(GameKey key) => key switch
+    {
+        GameKey.W => KeyboardState.IsKeyDown(Keys.W),
+        GameKey.A => KeyboardState.IsKeyDown(Keys.A),
+        GameKey.S => KeyboardState.IsKeyDown(Keys.S),
+        GameKey.D => KeyboardState.IsKeyDown(Keys.D),
+        GameKey.Up => KeyboardState.IsKeyDown(Keys.Up),
+        GameKey.Down => KeyboardState.IsKeyDown(Keys.Down),
+        GameKey.Left => KeyboardState.IsKeyDown(Keys.Left),
+        GameKey.Right => KeyboardState.IsKeyDown(Keys.Right),
+        GameKey.Space => KeyboardState.IsKeyDown(Keys.Space),
+        GameKey.Shift => KeyboardState.IsKeyDown(Keys.LeftShift) || KeyboardState.IsKeyDown(Keys.RightShift),
+        GameKey.Escape => KeyboardState.IsKeyDown(Keys.Escape),
+        _ => false
+    };
+
     private void LoadScripts()
     {
         foreach (var obj in scene.Objects)
@@ -342,7 +404,12 @@ internal sealed class PlayerGameWindow : GameWindow
                 if (Activator.CreateInstance(scriptType) is not IKEngineScript instance)
                     throw new InvalidOperationException("Script must have a public parameterless constructor.");
 
-                var context = new GameScriptContext(obj, message => Console.WriteLine(message));
+                var context = new GameScriptContext(
+                    obj,
+                    scene.Objects,
+                    new GameInput(IsGameKeyDown),
+                    message => Console.WriteLine(message),
+                    title => Title = title);
                 instance.Start(context);
                 scripts.Add(new RunningScript(instance, context));
                 Console.WriteLine($"Attached script {scriptType.Name} to {obj.Name}");
