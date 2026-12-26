@@ -855,6 +855,24 @@ public sealed class EditorWindow : GameWindow
             }
         }
 
+        if (selected is null && insideImage && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+        {
+            SceneObject? picked = null;
+            float bestDistance = 24f;
+            foreach (var candidate in scene.Objects.Where(o => o.Visible && o.Type is not ("Light" or "Empty")))
+            {
+                if (!Project(candidate.Position, out var candidateScreen, out float candidateDepth)) continue;
+                float radius = Math.Clamp(focal * Math.Max(0.2f, candidate.Scale.Length() * 0.25f) / candidateDepth, 8f, 34f);
+                float d = Vector2.Distance(mouse, candidateScreen);
+                if (d <= Math.Max(12f, radius) && d < bestDistance)
+                {
+                    picked = candidate;
+                    bestDistance = d;
+                }
+            }
+            if (picked is not null) selectedId = picked.Id;
+        }
+
         if (ImGui.IsMouseReleased(ImGuiMouseButton.Left))
             gizmoDragging = false;
     }
