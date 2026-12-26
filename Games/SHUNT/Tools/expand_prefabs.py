@@ -75,7 +75,7 @@ def main() -> int:
     by_transform={int(o.get("transformFileId",0)):o for o in manifest.get("objects",[]) if o.get("transformFileId")}
     cache={}
     def world(o, visiting=None):
-        key=int(o.get("fileId",0))
+        key=int(o.get("transformFileId",0))
         if key in cache:return cache[key]
         visiting=set() if visiting is None else visiting
         if key in visiting:return (scene_vec(o,"localPosition",(0,0,0)),scene_vec(o,"localEulerAngles",(0,0,0)),scene_vec(o,"localScale",(1,1,1)))
