@@ -89,6 +89,8 @@ public sealed class EditorWindow : GameWindow
     private int modelLocation, viewLocation, projectionLocation, colorLocation;
     private int cameraLineVao, cameraLineVbo, cameraLineVertexCount;
     private readonly Dictionary<string, GpuModel> importedModels = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> failedModelPaths = new(StringComparer.OrdinalIgnoreCase);
+    private int gridVao, gridVbo, gridVertexCount;
     private float yaw = -0.65f, pitch = 0.35f, distance = 8f;
     private Vector3 cameraTarget = Vector3.Zero;
     private OpenTK.Mathematics.Vector2 lastMouse;
@@ -135,6 +137,7 @@ public sealed class EditorWindow : GameWindow
         GL.ClearColor(0.105f, 0.115f, 0.135f, 1f);
         GL.Enable(EnableCap.DepthTest);
         CreateCubeBuffers();
+        CreateGridBuffers();
         CreateShader();
         gui = new ImGuiController(ClientSize.X, ClientSize.Y);
         TextInput += HandleTextInput;
@@ -146,6 +149,7 @@ public sealed class EditorWindow : GameWindow
             scene.Objects.Add(new SceneObject { Name = "Directional Light", Type = "Light", Position = new Vector3(2, 4, 2) });
             scene.Objects.Add(new SceneObject { Name = "Cube", Type = "Cube" });
             selectedId = scene.Objects.Last().Id;
+            FrameAllObjects();
         }
     }
 
@@ -252,22 +256,10 @@ public sealed class EditorWindow : GameWindow
         bool flyLook = cursorCaptured;
 
         if (sceneViewHovered && KeyboardState.IsKeyPressed(Keys.F))
-        {
-            var focused = scene.Objects.FirstOrDefault(o => o.Id == selectedId);
-            if (focused is not null)
-            {
-                cameraTarget = focused.Position;
-                distance = Math.Clamp(distance, 3f, 8f);
-            }
-        }
+            FrameSelectedObject();
 
         if (sceneViewHovered && KeyboardState.IsKeyPressed(Keys.Home))
-        {
-            cameraTarget = Vector3.Zero;
-            yaw = -0.65f;
-            pitch = 0.35f;
-            distance = 8f;
-        }
+            FrameAllObjects();
 
         if (orbiting || flyLook)
         {
@@ -322,6 +314,8 @@ public sealed class EditorWindow : GameWindow
             GL.DeleteBuffer(model.Vbo);
         }
         importedModels.Clear();
+        if (gridVao != 0) GL.DeleteVertexArray(gridVao);
+        if (gridVbo != 0) GL.DeleteBuffer(gridVbo);
         if (cameraLineVao != 0) GL.DeleteVertexArray(cameraLineVao);
         if (cameraLineVbo != 0) GL.DeleteBuffer(cameraLineVbo);
         if (buildProcess is not null)
@@ -397,6 +391,8 @@ public sealed class EditorWindow : GameWindow
         if (ImGui.Button("■ Stop")) StopGame();
         ImGui.SameLine();
         if (ImGui.Button("Build")) StartBuild();
+        ImGui.SameLine();
+        if (ImGui.Button("Frame All")) FrameAllObjects();
         ImGui.SameLine();
         ImGui.TextDisabled("|  " + (playing ? "PLAYING" : "EDITING") + "  |  " + scene.Name);
         ImGui.End();
@@ -494,7 +490,20 @@ public sealed class EditorWindow : GameWindow
         if (sceneSize.X > 1 && sceneSize.Y > 1)
         {
             EnsureSceneFramebuffer(renderWidth, renderHeight);
-            RenderScene(renderWidth, renderHeight);
+            try
+            {
+                RenderScene(renderWidth, renderHeight);
+            }
+            catch (Exception ex)
+            {
+                sceneDiagnostic = "Scene render error: " + ex.GetBaseException().Message;
+                Log(sceneDiagnostic);
+                GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFramebuffer);
+                GL.Viewport(0, 0, renderWidth, renderHeight);
+                GL.ClearColor(0.18f, 0.035f, 0.035f, 1f);
+                GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+                GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+            }
             ImGui.Image((IntPtr)sceneColorTexture, sceneSize, new Vector2(0, 1), new Vector2(1, 0));
         }
         ImGui.End();
@@ -632,7 +641,14 @@ public sealed class EditorWindow : GameWindow
         GL.UniformMatrix4(viewLocation, true, ref view);
         GL.UniformMatrix4(projectionLocation, true, ref projection);
 
-        int drawCount = 0;
+        var identity = Matrix4.Identity;
+        GL.UniformMatrix4(modelLocation, true, ref identity);
+        GL.Uniform4(colorLocation, 0.20f, 0.23f, 0.27f, 1f);
+        GL.BindVertexArray(gridVao);
+        GL.DrawArrays(PrimitiveType.Lines, 0, gridVertexCount);
+        GL.BindVertexArray(0);
+
+        int drawCount = 1;
 
         foreach (var obj in scene.Objects)
         {
@@ -680,9 +696,19 @@ public sealed class EditorWindow : GameWindow
 
             if (!string.IsNullOrWhiteSpace(obj.ModelPath))
             {
-                var imported = GetImportedGpuModel(obj.ModelPath);
-                GL.BindVertexArray(imported.Vao);
-                GL.DrawArrays(PrimitiveType.Triangles, 0, imported.VertexCount);
+                try
+                {
+                    var imported = GetImportedGpuModel(obj.ModelPath);
+                    GL.BindVertexArray(imported.Vao);
+                    GL.DrawArrays(PrimitiveType.Triangles, 0, imported.VertexCount);
+                }
+                catch (Exception ex)
+                {
+                    if (failedModelPaths.Add(obj.ModelPath))
+                        Log($"Model fallback: {obj.ModelPath} — {ex.GetBaseException().Message}");
+                    GL.BindVertexArray(vao);
+                    GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+                }
             }
             else
             {
@@ -737,6 +763,65 @@ public sealed class EditorWindow : GameWindow
 
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
         GL.Viewport(0, 0, ClientSize.X, ClientSize.Y);
+    }
+
+    private void FrameSelectedObject()
+    {
+        var selected = scene.Objects.FirstOrDefault(o => o.Id == selectedId);
+        if (selected is null) return;
+        cameraTarget = selected.Position;
+        float radius = MathF.Max(0.5f, selected.Scale.Length * 0.5f);
+        distance = Math.Clamp(radius * 3.5f, 2.5f, 250f);
+        status = "Focused: " + selected.Name;
+    }
+
+    private void FrameAllObjects()
+    {
+        var visible = scene.Objects.Where(o => o.Visible && o.Type is not ("Camera" or "Light" or "Empty")).ToList();
+        if (visible.Count == 0)
+        {
+            cameraTarget = Vector3.Zero;
+            distance = 8f;
+            yaw = -0.65f;
+            pitch = 0.35f;
+            return;
+        }
+        var min = new Vector3(float.PositiveInfinity);
+        var max = new Vector3(float.NegativeInfinity);
+        foreach (var obj in visible)
+        {
+            var extent = Vector3.Max(new Vector3(0.15f), Vector3.Abs(obj.Scale) * 0.5f);
+            min = Vector3.Min(min, obj.Position - extent);
+            max = Vector3.Max(max, obj.Position + extent);
+        }
+        cameraTarget = (min + max) * 0.5f;
+        float radius = MathF.Max(1f, (max - min).Length * 0.5f);
+        distance = Math.Clamp(radius * 1.8f, 4f, 450f);
+        yaw = -0.65f;
+        pitch = 0.35f;
+        status = $"Framed {visible.Count} visible objects";
+        Log(status);
+    }
+
+    private void CreateGridBuffers()
+    {
+        const int half = 50;
+        var vertices = new List<float>();
+        for (int i = -half; i <= half; i++)
+        {
+            vertices.AddRange(new[] { (float)i, 0f, (float)-half, (float)i, 0f, (float)half });
+            vertices.AddRange(new[] { (float)-half, 0f, (float)i, (float)half, 0f, (float)i });
+        }
+        gridVertexCount = vertices.Count / 3;
+        gridVao = GL.GenVertexArray();
+        gridVbo = GL.GenBuffer();
+        GL.BindVertexArray(gridVao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, gridVbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, vertices.Count * sizeof(float), vertices.ToArray(), BufferUsageHint.StaticDraw);
+        GL.EnableVertexAttribArray(0);
+        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+        GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
     }
 
     private void AddObject(string type)
@@ -1274,7 +1359,16 @@ public sealed class EditorWindow : GameWindow
     private void LoadScene(string path)
     {
         if (!File.Exists(path)) { status = "Scene file not found: " + path; Log(status); return; }
-        try { scene = JsonSerializer.Deserialize<SceneDocument>(File.ReadAllText(path), new JsonSerializerOptions { IncludeFields = true }) ?? new SceneDocument(); selectedId = scene.Objects.FirstOrDefault()?.Id; status = "Loaded " + path; Log(status); }
+        try
+        {
+            scene = JsonSerializer.Deserialize<SceneDocument>(File.ReadAllText(path), new JsonSerializerOptions { IncludeFields = true }) ?? new SceneDocument();
+            selectedId = scene.Objects.FirstOrDefault()?.Id;
+            importedModels.Clear();
+            failedModelPaths.Clear();
+            FrameAllObjects();
+            status = $"Loaded {scene.Objects.Count} objects: {path}";
+            Log(status);
+        }
         catch (Exception ex) { status = "Load failed: " + ex.Message; Log(status); }
     }
     private void Log(string message) { log.Add($"[{DateTime.Now:HH:mm:ss}] {message}"); }
