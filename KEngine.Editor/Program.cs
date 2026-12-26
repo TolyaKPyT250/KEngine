@@ -280,6 +280,17 @@ public sealed class EditorWindow : GameWindow
         if (sceneViewHovered && KeyboardState.IsKeyPressed(Keys.Home))
             FrameAllObjects();
 
+        if (sceneViewHovered && KeyboardState.IsKeyDown(Keys.LeftControl) && KeyboardState.IsKeyPressed(Keys.D))
+            DuplicateSelectedObject();
+
+        if (sceneViewHovered && KeyboardState.IsKeyPressed(Keys.Delete))
+        {
+            scene.Objects.RemoveAll(o => o.Id == selectedId);
+            selectedId = scene.Objects.FirstOrDefault()?.Id;
+            gizmoDragging = false;
+            status = "Deleted selected object";
+        }
+
         if (orbiting || flyLook)
         {
             var mouseDelta = flyLook ? MouseState.Delta : MouseState.Position - lastMouse;
