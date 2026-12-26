@@ -6,6 +6,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KEngine", "KEngine\KEngine.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KEngine.Editor", "KEngine.Editor\KEngine.Editor.csproj", "{9D50A3F0-4C5B-4E9D-9F20-87B8E5C0D119}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KEngine.Player", "KEngine.Player\KEngine.Player.csproj", "{C7A16B99-C6BE-4E21-A986-C0EF74E8C205}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NeonCircuit.ScriptValidation", "Games\NeonCircuit\ScriptValidation\ScriptValidation.csproj", "{E0D0A734-46B9-4C5B-BF67-E9E2A3F2B769}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SHUNT.ScriptValidation", "Games\SHUNT\ScriptValidation\ScriptValidation.csproj", "{A3F59B17-CB08-4D0E-89F2-13F55082F23A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -20,6 +26,18 @@ Global
 		{9D50A3F0-4C5B-4E9D-9F20-87B8E5C0D119}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{9D50A3F0-4C5B-4E9D-9F20-87B8E5C0D119}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{9D50A3F0-4C5B-4E9D-9F20-87B8E5C0D119}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C7A16B99-C6BE-4E21-A986-C0EF74E8C205}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C7A16B99-C6BE-4E21-A986-C0EF74E8C205}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C7A16B99-C6BE-4E21-A986-C0EF74E8C205}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C7A16B99-C6BE-4E21-A986-C0EF74E8C205}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E0D0A734-46B9-4C5B-BF67-E9E2A3F2B769}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E0D0A734-46B9-4C5B-BF67-E9E2A3F2B769}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E0D0A734-46B9-4C5B-BF67-E9E2A3F2B769}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E0D0A734-46B9-4C5B-BF67-E9E2A3F2B769}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A3F59B17-CB08-4D0E-89F2-13F55082F23A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A3F59B17-CB08-4D0E-89F2-13F55082F23A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A3F59B17-CB08-4D0E-89F2-13F55082F23A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A3F59B17-CB08-4D0E-89F2-13F55082F23A}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

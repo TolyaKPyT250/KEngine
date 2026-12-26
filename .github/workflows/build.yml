@@ -1,0 +1,65 @@
+name: Build KEngine
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - master
+
+concurrency:
+  group: kengine-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore KEngine.sln
+
+      - name: Build
+        run: dotnet build KEngine.sln --configuration Release --no-restore
+
+      - name: Publish NEON CIRCUIT (Windows x64)
+        shell: pwsh
+        run: |
+          dotnet publish KEngine.Player/KEngine.Player.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishTrimmed=false --output artifacts/NEON-CIRCUIT-Windows-x64
+          New-Item -ItemType Directory -Force artifacts/NEON-CIRCUIT-Windows-x64/Assets | Out-Null
+          Copy-Item -Path Games/NeonCircuit/Assets/* -Destination artifacts/NEON-CIRCUIT-Windows-x64/Assets -Recurse -Force
+
+      - name: Upload NEON CIRCUIT game
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEON-CIRCUIT-Windows-x64
+          path: artifacts/NEON-CIRCUIT-Windows-x64/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish SHUNT KEngine port (Windows x64)
+        shell: pwsh
+        run: |
+          dotnet publish KEngine.Player/KEngine.Player.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishTrimmed=false --output artifacts/SHUNT-KEngine-Windows-x64
+          New-Item -ItemType Directory -Force artifacts/SHUNT-KEngine-Windows-x64/Assets | Out-Null
+          Copy-Item -Path Games/SHUNT/Assets/* -Destination artifacts/SHUNT-KEngine-Windows-x64/Assets -Recurse -Force
+          Copy-Item -Path ThirdPartyLicenses/StirlingLabs.Assimp.Net-LICENSE.txt -Destination artifacts/SHUNT-KEngine-Windows-x64/LICENSE-Assimp.txt -Force
+
+      - name: Upload SHUNT KEngine game
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHUNT-KEngine-Windows-x64
+          path: artifacts/SHUNT-KEngine-Windows-x64/
+          if-no-files-found: error
+          retention-days: 14

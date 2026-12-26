@@ -1,5 +1,8 @@
 using System.Numerics;
 using System.Text.Json;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
 using ImGuiNET;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
@@ -20,6 +23,25 @@ public sealed class SceneObject
     public Vector3 Position { get; set; } = Vector3.Zero;
     public Vector3 Rotation { get; set; } = Vector3.Zero;
     public Vector3 Scale { get; set; } = Vector3.One;
+    public string ScriptPath { get; set; } = "";
+    public string ModelPath { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public string InteractionType { get; set; } = "";
+    public string InteractionPrompt { get; set; } = "";
+    public string InteractionText { get; set; } = "";
+    public string DataId { get; set; } = "";
+    public bool Visible { get; set; } = true;
+    public Vector4 Color { get; set; } = new Vector4(0.35f, 0.68f, 0.92f, 1f);
+    public bool ColliderEnabled { get; set; } = true;
+    public bool BlocksMovement { get; set; } = true;
+    public bool IsTrigger { get; set; }
+    public Vector3 ColliderSize { get; set; } = Vector3.Zero;
+    public Vector3 ColliderCenter { get; set; } = Vector3.Zero;
+    public float FieldOfView { get; set; } = 60f;
+    public bool LightEnabled { get; set; } = true;
+    public float LightRange { get; set; } = 14f;
+    public float LightAngle { get; set; } = 65f;
+    public float LightIntensity { get; set; } = 1f;
 }
 
 public sealed class SceneDocument
@@ -32,30 +54,79 @@ public static class Program
 {
     public static void Main(string[] args)
     {
-        using var editor = new EditorWindow();
+        string? scenePath = null;
+        string? assetsPath = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--scene" && i + 1 < args.Length)
+                scenePath = args[++i];
+            else if (args[i] == "--assets" && i + 1 < args.Length)
+                assetsPath = args[++i];
+        }
+
+        using var editor = new EditorWindow(scenePath, assetsPath);
         editor.Run();
     }
 }
 
 public sealed class EditorWindow : GameWindow
 {
+    private sealed record GpuModel(int Vao, int Vbo, int VertexCount);
+
     private SceneDocument scene = new();
     private Guid? selectedId;
     private bool playing;
     private bool showConsole = true;
     private bool showProject = true;
     private string status = "Ready";
-    private readonly string scenePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Assets", "Scenes", "MainScene.json"));
+    private string scenePath;
+    private readonly string assetsDirectory;
     private ImGuiController? gui;
     private int shader, vao, vbo, ebo;
+    private int sceneFramebuffer, sceneColorTexture, sceneDepthBuffer;
+    private int sceneTextureWidth, sceneTextureHeight;
+    private byte[] diagnosticPixels = Array.Empty<byte>();
+    private bool sceneCoverageMeasured;
+    private string sceneDiagnostic = "Scene renderer not initialized";
     private int modelLocation, viewLocation, projectionLocation, colorLocation;
+    private int cameraLineVao, cameraLineVbo, cameraLineVertexCount;
+    private readonly Dictionary<string, GpuModel> importedModels = new(StringComparer.OrdinalIgnoreCase);
     private float yaw = -0.65f, pitch = 0.35f, distance = 8f;
+    private Vector3 cameraTarget = Vector3.Zero;
     private OpenTK.Mathematics.Vector2 lastMouse;
     private bool orbiting;
+    private bool sceneViewHovered;
+    private bool cursorCaptured;
+    private bool blockFlyCaptureUntilRelease;
+    private bool scriptCreatePopupOpen;
+    private Guid? scriptCreateTargetId;
+    private string scriptNameInput = "NewBehaviour";
+    private string scriptCreateError = "";
+    private bool showScriptEditor;
+    private string scriptEditorPath = "";
+    private string scriptEditorContent = "";
+    private bool scriptEditorDirty;
+    private string modelImportPath = "";
+    private string modelImportError = "";
+    private bool modelImportPopupOpen;
+    private Process? gameProcess;
+    private Process? buildProcess;
+    private readonly ConcurrentQueue<string> pendingBuildOutput = new();
+    private readonly ConcurrentQueue<string> pendingGameOutput = new();
     private readonly List<string> log = new() { "KEngine Editor started.", "Create objects from the GameObject menu." };
 
-    public EditorWindow() : base(GameWindowSettings.Default,
-        new NativeWindowSettings { Title = "KEngine Editor", ClientSize = new Vector2i(1440, 900), APIVersion = new Version(3, 3), Profile = ContextProfile.Core }) { }
+    private string EditorDirectory => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
+    private string RepositoryDirectory => Directory.GetParent(EditorDirectory)!.FullName;
+    private string AssetsDirectory => assetsDirectory;
+    private string PlayerProjectPath => Path.Combine(RepositoryDirectory, "KEngine.Player", "KEngine.Player.csproj");
+    private string BuildDirectory => Path.Combine(RepositoryDirectory, "Build");
+
+    public EditorWindow(string? initialScenePath = null, string? initialAssetsPath = null) : base(GameWindowSettings.Default,
+        new NativeWindowSettings { Title = "KEngine Editor", ClientSize = new Vector2i(1440, 900), APIVersion = new Version(3, 3), Profile = ContextProfile.Core })
+    {
+        scenePath = Path.GetFullPath(initialScenePath ?? Path.Combine(EditorDirectory, "Assets", "Scenes", "MainScene.json"));
+        assetsDirectory = Path.GetFullPath(initialAssetsPath ?? Path.Combine(EditorDirectory, "Assets"));
+    }
 
     protected override void OnLoad()
     {
@@ -65,6 +136,7 @@ public sealed class EditorWindow : GameWindow
         CreateCubeBuffers();
         CreateShader();
         gui = new ImGuiController(ClientSize.X, ClientSize.Y);
+        TextInput += HandleTextInput;
         Directory.CreateDirectory(Path.GetDirectoryName(scenePath)!);
         if (File.Exists(scenePath)) LoadScene(scenePath);
         else
@@ -83,28 +155,194 @@ public sealed class EditorWindow : GameWindow
         gui?.WindowResized(e.Width, e.Height);
     }
 
+    private void HandleTextInput(TextInputEventArgs e)
+    {
+        if (e.Unicode == '\t')
+            return;
+
+        if (e.Unicode >= 0x20 && e.Unicode != 0x7f)
+            ImGui.GetIO().AddInputCharacter((uint)e.Unicode);
+    }
+
     protected override void OnUpdateFrame(FrameEventArgs args)
     {
         base.OnUpdateFrame(args);
-        if (KeyboardState.IsKeyPressed(Keys.Escape)) orbiting = false;
-        if (KeyboardState.IsKeyDown(Keys.LeftControl) && KeyboardState.IsKeyPressed(Keys.S)) SaveScene();
-        if (MouseState.IsButtonPressed(MouseButton.Middle)) { orbiting = true; lastMouse = MouseState.Position; }
-        if (MouseState.IsButtonReleased(MouseButton.Middle)) orbiting = false;
-        if (orbiting)
+
+        float deltaTime = Math.Clamp((float)args.Time, 0f, 0.1f);
+
+        while (pendingBuildOutput.TryDequeue(out var line))
+            Log("[Build] " + line);
+        while (pendingGameOutput.TryDequeue(out var gameLine))
+            Log("[Game] " + gameLine);
+
+        if (buildProcess is { HasExited: true })
         {
-            var delta = MouseState.Position - lastMouse;
-            yaw += delta.X * 0.006f;
-            pitch = Math.Clamp(pitch - delta.Y * 0.006f, -1.45f, 1.45f);
+            int exitCode = buildProcess.ExitCode;
+            buildProcess.Dispose();
+            buildProcess = null;
+
+            if (exitCode == 0)
+            {
+                try
+                {
+                    CopyDirectory(AssetsDirectory, Path.Combine(BuildDirectory, "Assets"));
+                    status = "Build completed: " + BuildDirectory;
+                    Log(status);
+                }
+                catch (Exception ex)
+                {
+                    status = "Build succeeded, but Assets copy failed.";
+                    Log(ex.GetBaseException().Message);
+                }
+            }
+            else
+            {
+                status = $"Build failed (exit code {exitCode}).";
+                Log(status);
+            }
         }
+
+        if (gameProcess is { HasExited: true })
+        {
+            Log($"Game process exited with code {gameProcess.ExitCode}.");
+            gameProcess.Dispose();
+            gameProcess = null;
+            playing = false;
+        }
+
+        bool rightButtonDown = MouseState.IsButtonDown(MouseButton.Right);
+
+        if (!rightButtonDown)
+            blockFlyCaptureUntilRelease = false;
+
+        if (KeyboardState.IsKeyPressed(Keys.Escape) && cursorCaptured)
+        {
+            CursorState = OpenTK.Windowing.Common.CursorState.Normal;
+            cursorCaptured = false;
+            blockFlyCaptureUntilRelease = true;
+        }
+
+        if (KeyboardState.IsKeyDown(Keys.LeftControl) && KeyboardState.IsKeyPressed(Keys.S))
+        {
+            if (showScriptEditor)
+                SaveScriptEditor();
+            else
+                SaveScene();
+        }
+
+        if (sceneViewHovered && MouseState.IsButtonPressed(MouseButton.Middle))
+            orbiting = true;
+        if (MouseState.IsButtonReleased(MouseButton.Middle))
+            orbiting = false;
+
+        if (sceneViewHovered && rightButtonDown && !cursorCaptured && !blockFlyCaptureUntilRelease)
+        {
+            CursorState = OpenTK.Windowing.Common.CursorState.Grabbed;
+            cursorCaptured = true;
+        }
+        else if (!rightButtonDown && cursorCaptured)
+        {
+            CursorState = OpenTK.Windowing.Common.CursorState.Normal;
+            cursorCaptured = false;
+        }
+
+        // Once captured, RMB fly mode remains active even if the hidden pointer
+        // crosses over another ImGui panel. Releasing RMB always restores it.
+        bool flyLook = cursorCaptured;
+
+        if (sceneViewHovered && KeyboardState.IsKeyPressed(Keys.F))
+        {
+            var focused = scene.Objects.FirstOrDefault(o => o.Id == selectedId);
+            if (focused is not null)
+            {
+                cameraTarget = focused.Position;
+                distance = Math.Clamp(distance, 3f, 8f);
+            }
+        }
+
+        if (sceneViewHovered && KeyboardState.IsKeyPressed(Keys.Home))
+        {
+            cameraTarget = Vector3.Zero;
+            yaw = -0.65f;
+            pitch = 0.35f;
+            distance = 8f;
+        }
+
+        if (orbiting || flyLook)
+        {
+            var mouseDelta = flyLook ? MouseState.Delta : MouseState.Position - lastMouse;
+            yaw += mouseDelta.X * 0.0035f;
+            pitch = Math.Clamp(pitch - mouseDelta.Y * 0.0035f, -1.45f, 1.45f);
+        }
+
         lastMouse = MouseState.Position;
-        distance = Math.Clamp(distance - MouseState.Scroll.Y * 0.5f, 2f, 40f);
+
+        if (sceneViewHovered && !flyLook)
+            distance = Math.Clamp(distance - MouseState.ScrollDelta.Y * 0.5f, 2f, 100f);
+
+        if (flyLook && deltaTime > 0f)
+        {
+            float cosPitch = MathF.Cos(pitch);
+            var outward = new Vector3(
+                cosPitch * MathF.Sin(yaw),
+                MathF.Sin(pitch),
+                cosPitch * MathF.Cos(yaw));
+
+            var forward = -Vector3.Normalize(outward);
+            var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+            var movement = Vector3.Zero;
+
+            if (KeyboardState.IsKeyDown(Keys.W)) movement += forward;
+            if (KeyboardState.IsKeyDown(Keys.S)) movement -= forward;
+            if (KeyboardState.IsKeyDown(Keys.D)) movement += right;
+            if (KeyboardState.IsKeyDown(Keys.A)) movement -= right;
+            if (KeyboardState.IsKeyDown(Keys.E)) movement += Vector3.UnitY;
+            if (KeyboardState.IsKeyDown(Keys.Q)) movement -= Vector3.UnitY;
+
+            if (movement.LengthSquared() > 0f)
+            {
+                movement = Vector3.Normalize(movement);
+                float speed = KeyboardState.IsKeyDown(Keys.LeftShift) ||
+                              KeyboardState.IsKeyDown(Keys.RightShift) ? 24f : 8f;
+                cameraTarget += movement * speed * deltaTime;
+            }
+        }
+    }
+
+    protected override void OnUnload()
+    {
+        TextInput -= HandleTextInput;
+        if (cursorCaptured)
+            CursorState = OpenTK.Windowing.Common.CursorState.Normal;
+        StopGame();
+        foreach (var model in importedModels.Values)
+        {
+            GL.DeleteVertexArray(model.Vao);
+            GL.DeleteBuffer(model.Vbo);
+        }
+        importedModels.Clear();
+        if (cameraLineVao != 0) GL.DeleteVertexArray(cameraLineVao);
+        if (cameraLineVbo != 0) GL.DeleteBuffer(cameraLineVbo);
+        if (buildProcess is not null)
+        {
+            try
+            {
+                if (!buildProcess.HasExited)
+                    buildProcess.Kill(entireProcessTree: true);
+            }
+            catch { }
+            buildProcess.Dispose();
+            buildProcess = null;
+        }
+        base.OnUnload();
     }
 
     protected override void OnRenderFrame(FrameEventArgs args)
     {
         base.OnRenderFrame(args);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        GL.Viewport(0, 0, ClientSize.X, ClientSize.Y);
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
-        RenderScene();
         gui!.Update(this, (float)args.Time);
         DrawEditorUI();
         gui.Render();
@@ -113,7 +351,14 @@ public sealed class EditorWindow : GameWindow
 
     private void DrawEditorUI()
     {
-        ImGui.DockSpaceOverViewport(0, ImGui.GetMainViewport());
+        var mainViewport = ImGui.GetMainViewport();
+        var viewportPos = mainViewport.WorkPos;
+        var workSize = mainViewport.WorkSize;
+        float leftWidth = Math.Clamp(workSize.X * 0.19f, 210f, 280f);
+        float rightWidth = Math.Clamp(workSize.X * 0.19f, 210f, 280f);
+        float bottomHeight = Math.Clamp(workSize.Y * 0.22f, 130f, 220f);
+        float toolbarHeight = 42f;
+        ImGui.DockSpaceOverViewport(0, mainViewport);
         if (ImGui.BeginMainMenuBar())
         {
             if (ImGui.BeginMenu("File"))
@@ -143,15 +388,20 @@ public sealed class EditorWindow : GameWindow
             ImGui.EndMainMenuBar();
         }
 
+        ImGui.SetNextWindowPos(new Vector2(viewportPos.X + leftWidth, viewportPos.Y), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(workSize.X - leftWidth - rightWidth, toolbarHeight), ImGuiCond.FirstUseEver);
         ImGui.Begin("Toolbar", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoScrollbar);
-        if (ImGui.Button("▶ Play")) { playing = !playing; Log(playing ? "Play mode started." : "Play mode stopped."); }
+        if (ImGui.Button("▶ Play")) StartGame();
         ImGui.SameLine();
-        if (ImGui.Button("Ⅱ Pause")) Log("Pause is reserved for the next milestone.");
+        if (ImGui.Button("■ Stop")) StopGame();
         ImGui.SameLine();
-        if (ImGui.Button("■ Stop")) { playing = false; Log("Play mode stopped."); }
-        ImGui.SameLine(); ImGui.TextDisabled("|  " + (playing ? "PLAYING" : "EDITING") + "  |  " + scene.Name);
+        if (ImGui.Button("Build")) StartBuild();
+        ImGui.SameLine();
+        ImGui.TextDisabled("|  " + (playing ? "PLAYING" : "EDITING") + "  |  " + scene.Name);
         ImGui.End();
 
+        ImGui.SetNextWindowPos(new Vector2(viewportPos.X + workSize.X - rightWidth, viewportPos.Y), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(rightWidth, (workSize.Y - bottomHeight) * 0.62f), ImGuiCond.FirstUseEver);
         ImGui.Begin("Hierarchy");
         if (ImGui.Button("+ Create")) ImGui.OpenPopup("create-object");
         if (ImGui.BeginPopup("create-object"))
@@ -163,11 +413,13 @@ public sealed class EditorWindow : GameWindow
         ImGui.Separator();
         foreach (var obj in scene.Objects)
         {
-            bool selected = selectedId == obj.Id;
-            if (ImGui.Selectable($"{IconFor(obj.Type)}  {obj.Name}##{obj.Id}", selected)) selectedId = obj.Id;
+            bool isSelected = selectedId == obj.Id;
+            if (ImGui.Selectable($"{IconFor(obj.Type)}  {obj.Name}##{obj.Id}", isSelected)) selectedId = obj.Id;
         }
         ImGui.End();
 
+        ImGui.SetNextWindowPos(viewportPos, ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(leftWidth, workSize.Y - bottomHeight), ImGuiCond.FirstUseEver);
         ImGui.Begin("Inspector");
         var selected = scene.Objects.FirstOrDefault(o => o.Id == selectedId);
         if (selected == null) ImGui.TextDisabled("Select an object in the Hierarchy.");
@@ -177,41 +429,125 @@ public sealed class EditorWindow : GameWindow
             ImGui.Separator();
             var name = selected.Name;
             if (ImGui.InputText("Name", ref name, 128)) selected.Name = name;
+            var tag = selected.Tag;
+            if (ImGui.InputText("Tag", ref tag, 128)) selected.Tag = tag;
+            bool visible = selected.Visible;
+            if (ImGui.Checkbox("Visible", ref visible)) selected.Visible = visible;
+            var objectColor = selected.Color;
+            if (ImGui.ColorEdit4("Color", ref objectColor)) selected.Color = objectColor;
             ImGui.Separator();
             ImGui.Text("Transform");
+            // InputFloat3 provides three directly editable numeric fields (X, Y, Z).
+            // Users can click a field, type an exact value, and press Enter to apply it.
             var p = selected.Position;
-            if (ImGui.DragFloat3("Position", ref p, 0.05f)) selected.Position = p;
+            if (ImGui.InputFloat3("Position", ref p, "%.3f")) selected.Position = p;
             var r = selected.Rotation;
-            if (ImGui.DragFloat3("Rotation", ref r, 0.5f)) selected.Rotation = r;
+            if (ImGui.InputFloat3("Rotation", ref r, "%.3f")) selected.Rotation = r;
             var s = selected.Scale;
-            if (ImGui.DragFloat3("Scale", ref s, 0.05f, 0.01f, 100f)) selected.Scale = s;
+            if (ImGui.InputFloat3("Scale", ref s, "%.3f")) selected.Scale = s;
+            ImGui.TextDisabled("Enter exact values in X / Y / Z fields.");
             ImGui.Separator();
             ImGui.Text("Components");
             ImGui.TextDisabled("Transform (built-in)");
             if (selected.Type is "Cube" or "Sphere") ImGui.TextDisabled("Mesh Renderer (built-in placeholder)");
+
+            ImGui.Separator();
+            ImGui.Text("Script");
+            if (string.IsNullOrWhiteSpace(selected.ScriptPath))
+            {
+                if (ImGui.Button("Add C# Script"))
+                {
+                    scriptCreateTargetId = selected.Id;
+                    scriptNameInput = "NewBehaviour";
+                    scriptCreateError = "";
+                    scriptCreatePopupOpen = true;
+                    ImGui.OpenPopup("Create C# Script");
+                }
+            }
+            else
+            {
+                ImGui.TextWrapped(selected.ScriptPath);
+                if (ImGui.Button("Edit Script")) OpenScript(selected);
+                ImGui.SameLine();
+                if (ImGui.Button("Remove Script"))
+                {
+                    selected.ScriptPath = "";
+                    SaveScene();
+                }
+                ImGui.TextWrapped("Start() runs once. Update() runs every frame. Use DeltaTime for frame-independent movement.");
+            }
+
             if (ImGui.Button("Remove Object")) { scene.Objects.Remove(selected); selectedId = scene.Objects.FirstOrDefault()?.Id; }
         }
         ImGui.End();
 
-        ImGui.Begin("Scene View", ImGuiWindowFlags.NoBackground);
-        ImGui.TextDisabled("MMB: orbit   |   Scroll: zoom   |   Select objects in Hierarchy");
+        ImGui.SetNextWindowPos(new Vector2(viewportPos.X + leftWidth, viewportPos.Y + toolbarHeight), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(workSize.X - leftWidth - rightWidth, workSize.Y - bottomHeight - toolbarHeight), ImGuiCond.FirstUseEver);
+        ImGui.Begin("Scene View");
+        sceneViewHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
+        ImGui.TextDisabled("MMB: orbit   |   RMB + WASD: fly (cursor captured)   |   Q/E: down/up   |   Shift: faster   |   F: focus selected   |   Home: reset");
+        ImGui.TextDisabled(sceneDiagnostic);
+        var sceneSize = ImGui.GetContentRegionAvail();
+        int renderWidth = Math.Max(1, (int)sceneSize.X);
+        int renderHeight = Math.Max(1, (int)sceneSize.Y);
+        if (sceneSize.X > 1 && sceneSize.Y > 1)
+        {
+            EnsureSceneFramebuffer(renderWidth, renderHeight);
+            RenderScene(renderWidth, renderHeight);
+            ImGui.Image((IntPtr)sceneColorTexture, sceneSize, new Vector2(0, 1), new Vector2(1, 0));
+        }
         ImGui.End();
 
         if (showProject)
         {
+            ImGui.SetNextWindowPos(new Vector2(viewportPos.X + workSize.X - rightWidth, viewportPos.Y + (workSize.Y - bottomHeight) * 0.62f), ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSize(new Vector2(rightWidth, (workSize.Y - bottomHeight) * 0.38f + bottomHeight), ImGuiCond.FirstUseEver);
             ImGui.Begin("Project");
             ImGui.Text("Assets");
             if (ImGui.TreeNode("Scenes"))
             {
-                if (ImGui.Selectable("MainScene.json")) LoadScene(scenePath);
+                string scenesDirectory = Path.Combine(AssetsDirectory, "Scenes");
+                if (Directory.Exists(scenesDirectory))
+                {
+                    foreach (string sceneFile in Directory.GetFiles(scenesDirectory, "*.json").OrderBy(x => x))
+                    {
+                        string label = Path.GetFileName(sceneFile);
+                        if (ImGui.Selectable(label, string.Equals(Path.GetFullPath(sceneFile), scenePath, StringComparison.OrdinalIgnoreCase)))
+                            LoadScene(sceneFile);
+                    }
+                }
+                else
+                {
+                    ImGui.TextDisabled("No Scenes folder in this project.");
+                }
                 ImGui.TreePop();
             }
-            if (ImGui.TreeNode("Models")) { ImGui.TextDisabled("Drop .obj assets here (importer coming next)."); ImGui.TreePop(); }
+            if (ImGui.TreeNode("Models"))
+            {
+                if (ImGui.Button("Import Model..."))
+                {
+                    modelImportPath = "";
+                    modelImportError = "";
+                    modelImportPopupOpen = true;
+                    ImGui.OpenPopup("Import OBJ Model");
+                }
+
+                string modelsDirectory = Path.Combine(AssetsDirectory, "Models");
+                if (Directory.Exists(modelsDirectory))
+                {
+                    foreach (string modelFile in Directory.GetFiles(modelsDirectory).Where(file => new[] { ".obj", ".fbx" }.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase)).OrderBy(x => x))
+                        ImGui.BulletText(Path.GetFileName(modelFile));
+                }
+                ImGui.TextDisabled("Supported formats: OBJ and FBX");
+                ImGui.TreePop();
+            }
             if (ImGui.TreeNode("Materials")) { ImGui.TextDisabled("Material assets coming next."); ImGui.TreePop(); }
             ImGui.End();
         }
         if (showConsole)
         {
+            ImGui.SetNextWindowPos(new Vector2(viewportPos.X + leftWidth, viewportPos.Y + workSize.Y - bottomHeight), ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSize(new Vector2(workSize.X - leftWidth - rightWidth, bottomHeight), ImGuiCond.FirstUseEver);
             ImGui.Begin("Console");
             foreach (var line in log.TakeLast(100)) ImGui.TextUnformatted(line);
             ImGui.End();
@@ -221,31 +557,198 @@ public sealed class EditorWindow : GameWindow
         ImGui.Begin("Status", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings);
         ImGui.TextDisabled(status + $"    Objects: {scene.Objects.Count}    FPS: {1f / Math.Max((float)ImGui.GetIO().DeltaTime, 0.0001f):F0}");
         ImGui.End();
+
+        DrawCreateScriptPopup();
+        DrawModelImportPopup();
+        DrawScriptEditorWindow();
     }
 
-    private void RenderScene()
+    private void EnsureSceneFramebuffer(int width, int height)
     {
-        var eye = new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
-        var view = Matrix4.LookAt(new OpenTK.Mathematics.Vector3(eye.X, eye.Y, eye.Z), OpenTK.Mathematics.Vector3.Zero, OpenTK.Mathematics.Vector3.UnitY);
-        var projection = Matrix4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(60), Math.Max(1f, (float)ClientSize.X / ClientSize.Y), 0.1f, 500f);
+        if (sceneFramebuffer != 0 && sceneTextureWidth == width && sceneTextureHeight == height)
+            return;
+
+        if (sceneFramebuffer != 0)
+        {
+            GL.DeleteFramebuffer(sceneFramebuffer);
+            GL.DeleteTexture(sceneColorTexture);
+            GL.DeleteRenderbuffer(sceneDepthBuffer);
+        }
+
+        sceneTextureWidth = width;
+        sceneTextureHeight = height;
+        diagnosticPixels = new byte[checked(width * height * 4)];
+        sceneCoverageMeasured = false;
+        sceneFramebuffer = GL.GenFramebuffer();
+        sceneColorTexture = GL.GenTexture();
+        sceneDepthBuffer = GL.GenRenderbuffer();
+
+        GL.BindTexture(TextureTarget.Texture2D, sceneColorTexture);
+        GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, width, height, 0,
+            PixelFormat.Rgba, PixelType.UnsignedByte, IntPtr.Zero);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFramebuffer);
+        GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
+            TextureTarget.Texture2D, sceneColorTexture, 0);
+        GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, sceneDepthBuffer);
+        GL.RenderbufferStorage(RenderbufferTarget.Renderbuffer, RenderbufferStorage.DepthComponent24, width, height);
+        GL.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
+            RenderbufferTarget.Renderbuffer, sceneDepthBuffer);
+
+        var framebufferStatus = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        GL.BindTexture(TextureTarget.Texture2D, 0);
+        if (framebufferStatus != FramebufferErrorCode.FramebufferComplete)
+        {
+            sceneDiagnostic = $"FBO ERROR: {framebufferStatus}";
+            throw new InvalidOperationException($"Scene framebuffer is incomplete: {framebufferStatus}");
+        }
+        sceneDiagnostic = $"FBO OK: {width}x{height}";
+    }
+
+    private void RenderScene(int width, int height)
+    {
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFramebuffer);
+        GL.Viewport(0, 0, width, height);
+        GL.Disable(EnableCap.ScissorTest);
+        GL.Disable(EnableCap.Blend);
+        GL.Disable(EnableCap.CullFace);
+        GL.Enable(EnableCap.DepthTest);
+        GL.DepthMask(true);
+        GL.DrawBuffer(DrawBufferMode.ColorAttachment0);
+        GL.ClearColor(0.105f, 0.115f, 0.135f, 1f);
+        GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+
+        var eyeOffset = new Vector3(
+            MathF.Cos(pitch) * MathF.Sin(yaw),
+            MathF.Sin(pitch),
+            MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
+        var eye = cameraTarget + eyeOffset;
+
+        var view = Matrix4.LookAt(
+            new OpenTK.Mathematics.Vector3(eye.X, eye.Y, eye.Z),
+            new OpenTK.Mathematics.Vector3(cameraTarget.X, cameraTarget.Y, cameraTarget.Z),
+            OpenTK.Mathematics.Vector3.UnitY);
+
+        var projection = Matrix4.CreatePerspectiveFieldOfView(
+            MathHelper.DegreesToRadians(60),
+            Math.Max(1f, (float)width / height),
+            0.1f,
+            500f);
+
         GL.UseProgram(shader);
-        GL.UniformMatrix4(viewLocation, false, ref view);
-        GL.UniformMatrix4(projectionLocation, false, ref projection);
-        GL.BindVertexArray(vao);
+        GL.UniformMatrix4(viewLocation, true, ref view);
+        GL.UniformMatrix4(projectionLocation, true, ref projection);
+
+        int drawCount = 0;
+
         foreach (var obj in scene.Objects)
         {
-            if (obj.Type is "Camera" or "Light" or "Empty") continue;
-            var model = Matrix4.CreateScale(obj.Scale.X, obj.Scale.Y, obj.Scale.Z) *
-                        Matrix4.CreateRotationX(MathHelper.DegreesToRadians(obj.Rotation.X)) *
-                        Matrix4.CreateRotationY(MathHelper.DegreesToRadians(obj.Rotation.Y)) *
-                        Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(obj.Rotation.Z)) *
-                        Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z);
-            GL.UniformMatrix4(modelLocation, false, ref model);
-            var color = selectedId == obj.Id ? new Vector4(1f, 0.67f, 0.18f, 1f) : new Vector4(0.35f, 0.65f, 0.9f, 1f);
-            GL.Uniform4(colorLocation, color.X, color.Y, color.Z, color.W);
-            GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, 0);
+            if (!obj.Visible || obj.Type is "Light" or "Empty")
+                continue;
+
+            var rotation =
+                Matrix4.CreateRotationX(MathHelper.DegreesToRadians(obj.Rotation.X)) *
+                Matrix4.CreateRotationY(MathHelper.DegreesToRadians(obj.Rotation.Y)) *
+                Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(obj.Rotation.Z));
+
+            var objectTransform = rotation *
+                Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z);
+
+            bool selected = selectedId == obj.Id;
+
+            if (obj.Type == "Camera")
+            {
+                // Camera body.
+                var bodyModel = Matrix4.CreateScale(0.28f, 0.22f, 0.20f) * objectTransform;
+                GL.UniformMatrix4(modelLocation, true, ref bodyModel);
+                GL.Uniform4(colorLocation, 0.20f, 0.82f, 0.95f, 1f);
+                GL.BindVertexArray(vao);
+                GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+
+                // Frustum points forward along the camera's local -Z axis.
+                GL.UniformMatrix4(modelLocation, true, ref objectTransform);
+                GL.BindVertexArray(cameraLineVao);
+                GL.LineWidth(2f);
+                GL.DrawArrays(PrimitiveType.Lines, 0, cameraLineVertexCount);
+                drawCount += 2;
+                continue;
+            }
+
+            var model =
+                Matrix4.CreateScale(obj.Scale.X, obj.Scale.Y, obj.Scale.Z) *
+                objectTransform;
+
+            GL.UniformMatrix4(modelLocation, true, ref model);
+            GL.Uniform4(colorLocation,
+                selected ? MathF.Min(obj.Color.X + 0.25f, 1f) : obj.Color.X,
+                selected ? MathF.Min(obj.Color.Y + 0.25f, 1f) : obj.Color.Y,
+                selected ? MathF.Min(obj.Color.Z + 0.25f, 1f) : obj.Color.Z,
+                obj.Color.W);
+
+            if (!string.IsNullOrWhiteSpace(obj.ModelPath))
+            {
+                var imported = GetImportedGpuModel(obj.ModelPath);
+                GL.BindVertexArray(imported.Vao);
+                GL.DrawArrays(PrimitiveType.Triangles, 0, imported.VertexCount);
+            }
+            else
+            {
+                GL.BindVertexArray(vao);
+                GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+            }
+
+            drawCount++;
         }
+
         GL.BindVertexArray(0);
+
+        var drawError = GL.GetError();
+
+        if (!sceneCoverageMeasured)
+        {
+            GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFramebuffer);
+            GL.ReadBuffer(ReadBufferMode.ColorAttachment0);
+            GL.ReadPixels(0, 0, width, height, PixelFormat.Rgba, PixelType.UnsignedByte, diagnosticPixels);
+            var readError = GL.GetError();
+
+            const int clearR = 27, clearG = 29, clearB = 34;
+            int changedPixels = 0;
+            int minX = width, minY = height, maxX = -1, maxY = -1;
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int p = (y * width + x) * 4;
+                    bool differsFromClear =
+                        Math.Abs(diagnosticPixels[p] - clearR) > 3 ||
+                        Math.Abs(diagnosticPixels[p + 1] - clearG) > 3 ||
+                        Math.Abs(diagnosticPixels[p + 2] - clearB) > 3;
+
+                    if (!differsFromClear) continue;
+                    changedPixels++;
+                    minX = Math.Min(minX, x);
+                    minY = Math.Min(minY, y);
+                    maxX = Math.Max(maxX, x);
+                    maxY = Math.Max(maxY, y);
+                }
+            }
+
+            int a0 = GL.GetAttribLocation(shader, "aPos");
+            sceneDiagnostic =
+                $"FBO OK {width}x{height} | draws: {drawCount} | pixels: {changedPixels} | " +
+                $"bounds: [{minX},{minY}]-[{maxX},{maxY}] | aPos: {a0} | " +
+                $"draw: {drawError} | read: {readError}";
+            sceneCoverageMeasured = true;
+        }
+
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        GL.Viewport(0, 0, ClientSize.X, ClientSize.Y);
     }
 
     private void AddObject(string type)
@@ -256,16 +759,542 @@ public sealed class EditorWindow : GameWindow
     }
 
     private void NewScene() { scene = new SceneDocument(); selectedId = null; status = "New scene"; Log(status); }
+    private void StartGame()
+    {
+        if (gameProcess is { HasExited: false })
+        {
+            Log("The game is already running.");
+            return;
+        }
+
+        if (buildProcess is { HasExited: false })
+        {
+            Log("Wait for the current build to finish before starting the game.");
+            return;
+        }
+
+        SaveScene();
+        gameProcess?.Dispose();
+        gameProcess = null;
+
+        try
+        {
+            var startInfo = new ProcessStartInfo("dotnet")
+            {
+                WorkingDirectory = RepositoryDirectory,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            startInfo.ArgumentList.Add("run");
+            startInfo.ArgumentList.Add("--project");
+            startInfo.ArgumentList.Add(PlayerProjectPath);
+            startInfo.ArgumentList.Add("--");
+            startInfo.ArgumentList.Add("--scene");
+            startInfo.ArgumentList.Add(scenePath);
+            startInfo.ArgumentList.Add("--assets");
+            startInfo.ArgumentList.Add(AssetsDirectory);
+
+            gameProcess = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+            gameProcess.OutputDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                    pendingGameOutput.Enqueue(e.Data);
+            };
+            gameProcess.ErrorDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                    pendingGameOutput.Enqueue(e.Data);
+            };
+
+            if (!gameProcess.Start())
+                throw new InvalidOperationException("Could not start the KEngine Player process.");
+            gameProcess.BeginOutputReadLine();
+            gameProcess.BeginErrorReadLine();
+            playing = true;
+            status = "Game started";
+            Log(status);
+        }
+        catch (Exception ex)
+        {
+            gameProcess?.Dispose();
+            gameProcess = null;
+            playing = false;
+            status = "Game start failed";
+            Log(ex.GetBaseException().Message);
+        }
+    }
+
+    private void StopGame()
+    {
+        if (gameProcess is not null)
+        {
+            try
+            {
+                if (!gameProcess.HasExited)
+                    gameProcess.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex)
+            {
+                Log("Could not stop game: " + ex.GetBaseException().Message);
+            }
+            finally
+            {
+                gameProcess.Dispose();
+                gameProcess = null;
+            }
+        }
+
+        playing = false;
+        status = "Editing";
+    }
+
+    private void StartBuild()
+    {
+        if (buildProcess is { HasExited: false })
+        {
+            Log("A build is already running.");
+            return;
+        }
+
+        if (gameProcess is { HasExited: false })
+            StopGame();
+
+        SaveScene();
+        buildProcess?.Dispose();
+        buildProcess = null;
+        Directory.CreateDirectory(BuildDirectory);
+
+        try
+        {
+            var startInfo = new ProcessStartInfo("dotnet")
+            {
+                WorkingDirectory = RepositoryDirectory,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+
+            startInfo.ArgumentList.Add("publish");
+            startInfo.ArgumentList.Add(PlayerProjectPath);
+            startInfo.ArgumentList.Add("--configuration");
+            startInfo.ArgumentList.Add("Release");
+            startInfo.ArgumentList.Add("--runtime");
+            startInfo.ArgumentList.Add("win-x64");
+            // Publish a self-contained game so the target PC does not need
+            // a separately installed .NET 8 Runtime.
+            startInfo.ArgumentList.Add("--self-contained");
+            startInfo.ArgumentList.Add("true");
+            startInfo.ArgumentList.Add("-p:PublishTrimmed=false");
+            startInfo.ArgumentList.Add("--output");
+            startInfo.ArgumentList.Add(BuildDirectory);
+
+            buildProcess = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+            buildProcess.OutputDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                    pendingBuildOutput.Enqueue(e.Data);
+            };
+            buildProcess.ErrorDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                    pendingBuildOutput.Enqueue(e.Data);
+            };
+
+            if (!buildProcess.Start())
+                throw new InvalidOperationException("Could not start dotnet publish.");
+
+            buildProcess.BeginOutputReadLine();
+            buildProcess.BeginErrorReadLine();
+            status = "Building game...";
+            Log(status);
+        }
+        catch (Exception ex)
+        {
+            if (buildProcess is not null)
+            {
+                try { buildProcess.Dispose(); } catch { }
+            }
+            buildProcess = null;
+            status = "Build could not start";
+            Log(ex.GetBaseException().Message);
+        }
+    }
+
+    private void DrawCreateScriptPopup()
+    {
+        if (!ImGui.BeginPopupModal("Create C# Script", ref scriptCreatePopupOpen, ImGuiWindowFlags.AlwaysAutoResize))
+            return;
+
+        ImGui.Text("Choose a class name for the new component.");
+        ImGui.SetNextItemWidth(300f);
+        ImGui.InputText("Script name", ref scriptNameInput, 128);
+        ImGui.TextDisabled("Example: RotateCube (the .cs extension is added automatically).");
+
+        if (!string.IsNullOrWhiteSpace(scriptCreateError))
+            ImGui.TextWrapped(scriptCreateError);
+
+        if (ImGui.Button("Create and Edit"))
+        {
+            var target = scene.Objects.FirstOrDefault(o => o.Id == scriptCreateTargetId);
+            if (target is null)
+            {
+                scriptCreateError = "The target scene object no longer exists.";
+            }
+            else if (CreateScriptForObject(target, scriptNameInput))
+            {
+                scriptCreatePopupOpen = false;
+                ImGui.CloseCurrentPopup();
+                OpenScript(target);
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            scriptCreatePopupOpen = false;
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.EndPopup();
+    }
+
+    private void DrawModelImportPopup()
+    {
+        if (!ImGui.BeginPopupModal("Import OBJ Model", ref modelImportPopupOpen, ImGuiWindowFlags.AlwaysAutoResize))
+            return;
+
+        ImGui.TextWrapped("Paste the full path to an OBJ or FBX file. The model will be copied into Assets/Models and added to the current scene.");
+        ImGui.SetNextItemWidth(440f);
+        ImGui.InputText("OBJ file", ref modelImportPath, 1024);
+
+        if (!string.IsNullOrWhiteSpace(modelImportError))
+            ImGui.TextWrapped(modelImportError);
+
+        if (ImGui.Button("Import and Create Object"))
+        {
+            if (ImportModelAsset(modelImportPath))
+            {
+                modelImportPopupOpen = false;
+                ImGui.CloseCurrentPopup();
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            modelImportPopupOpen = false;
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.EndPopup();
+    }
+
+    private void DrawScriptEditorWindow()
+    {
+        if (!showScriptEditor)
+            return;
+
+        ImGui.SetNextWindowSize(new Vector2(760f, 560f), ImGuiCond.FirstUseEver);
+        if (ImGui.Begin("C# Script Editor", ref showScriptEditor))
+        {
+            ImGui.TextWrapped(scriptEditorPath);
+            ImGui.Separator();
+            ImGui.TextDisabled("Start() is called once. Update() is called every frame. DeltaTime is the elapsed time in seconds.");
+            float editorHeight = Math.Max(180f, ImGui.GetContentRegionAvail().Y - 38f);
+            if (ImGui.InputTextMultiline("##script-source", ref scriptEditorContent, 262144,
+                    new Vector2(-1f, editorHeight), ImGuiInputTextFlags.AllowTabInput))
+                scriptEditorDirty = true;
+
+            if (ImGui.Button("Save Script"))
+                SaveScriptEditor();
+            ImGui.SameLine();
+            if (ImGui.Button("Reload From Disk"))
+                ReloadScriptEditor();
+            ImGui.SameLine();
+            ImGui.TextDisabled(scriptEditorDirty ? "Unsaved changes" : "Saved");
+        }
+        ImGui.End();
+    }
+
+    private bool CreateScriptForObject(SceneObject target, string requestedName)
+    {
+        string className = requestedName.Trim();
+        if (className.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            className = Path.GetFileNameWithoutExtension(className);
+
+        if (!IsValidCSharpIdentifier(className))
+        {
+            scriptCreateError = "Use a C# name beginning with a letter or underscore, followed by letters, digits or underscores. Do not use spaces.";
+            return false;
+        }
+
+        try
+        {
+            string scriptsDirectory = Path.Combine(AssetsDirectory, "Scripts");
+            Directory.CreateDirectory(scriptsDirectory);
+            string fileName = className + ".cs";
+            string fullPath = Path.Combine(scriptsDirectory, fileName);
+
+            if (File.Exists(fullPath))
+            {
+                scriptCreateError = "A script with this name already exists. Choose another name.";
+                return false;
+            }
+
+            string source = $$"""
+                using KEngine.Player;
+
+                public sealed class {{className}} : IKEngineScript
+                {
+                    // Called once when the game starts.
+                    public void Start(GameScriptContext context)
+                    {
+                        context.Log("{{className}} started on " + context.GameObject.Name);
+                    }
+
+                    // Called every frame while the game is running.
+                    public void Update(GameScriptContext context)
+                    {
+                        // Put your game logic here.
+                        // Example: move the object one unit per second:
+                        // var position = context.GameObject.Position;
+                        // position.X += 1f * context.DeltaTime;
+                        // context.GameObject.Position = position;
+                    }
+                }
+                """;
+
+            File.WriteAllText(fullPath, source);
+            target.ScriptPath = Path.Combine("Scripts", fileName).Replace('\\', '/');
+            SaveScene();
+            scriptCreateError = "";
+            Log($"Created {fileName} and attached it to {target.Name}.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            scriptCreateError = ex.GetBaseException().Message;
+            Log("Script creation failed: " + scriptCreateError);
+            return false;
+        }
+    }
+
+    private static bool IsValidCSharpIdentifier(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+
+        if (!(char.IsLetter(value[0]) || value[0] == '_'))
+            return false;
+
+        for (int i = 1; i < value.Length; i++)
+            if (!(char.IsLetterOrDigit(value[i]) || value[i] == '_'))
+                return false;
+
+        string[] keywords =
+        {
+            "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char",
+            "checked", "class", "const", "continue", "decimal", "default", "delegate",
+            "do", "double", "else", "enum", "event", "explicit", "extern", "false",
+            "finally", "fixed", "float", "for", "foreach", "goto", "if", "implicit",
+            "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
+            "new", "null", "object", "operator", "out", "override", "params", "private",
+            "protected", "public", "readonly", "ref", "return", "sbyte", "sealed",
+            "short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
+            "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked",
+            "unsafe", "ushort", "using", "virtual", "void", "volatile", "while"
+        };
+
+        return !keywords.Contains(value, StringComparer.Ordinal);
+    }
+
+    private void OpenScript(SceneObject target)
+    {
+        if (string.IsNullOrWhiteSpace(target.ScriptPath))
+            return;
+
+        string fullPath = Path.GetFullPath(Path.Combine(AssetsDirectory, target.ScriptPath));
+        string assetsRoot = Path.GetFullPath(AssetsDirectory) + Path.DirectorySeparatorChar;
+        if (!fullPath.StartsWith(assetsRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
+        {
+            Log("Script file was not found or its path is invalid: " + target.ScriptPath);
+            return;
+        }
+
+        try
+        {
+            scriptEditorPath = fullPath;
+            scriptEditorContent = File.ReadAllText(fullPath);
+            scriptEditorDirty = false;
+            showScriptEditor = true;
+        }
+        catch (Exception ex)
+        {
+            Log("Could not read script: " + ex.GetBaseException().Message);
+        }
+    }
+
+    private void SaveScriptEditor()
+    {
+        if (string.IsNullOrWhiteSpace(scriptEditorPath))
+            return;
+
+        try
+        {
+            File.WriteAllText(scriptEditorPath, scriptEditorContent);
+            scriptEditorDirty = false;
+            Log("Saved script: " + scriptEditorPath);
+        }
+        catch (Exception ex)
+        {
+            Log("Script save failed: " + ex.GetBaseException().Message);
+        }
+    }
+
+    private void ReloadScriptEditor()
+    {
+        if (scriptEditorDirty)
+            Log("Reloading script discards unsaved editor changes.");
+
+        try
+        {
+            scriptEditorContent = File.ReadAllText(scriptEditorPath);
+            scriptEditorDirty = false;
+        }
+        catch (Exception ex)
+        {
+            Log("Script reload failed: " + ex.GetBaseException().Message);
+        }
+    }
+
+    private bool ImportModelAsset(string sourcePath)
+    {
+        try
+        {
+            sourcePath = sourcePath.Trim().Trim('"');
+            if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+                throw new FileNotFoundException("Choose an existing .obj file using its full path.");
+
+            string extension = Path.GetExtension(sourcePath);
+            if (!new[] { ".obj", ".fbx" }.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Supported model formats are OBJ and FBX.");
+
+            // Validate and parse before copying, so a bad file does not leave a broken asset behind.
+            float[] vertices = KEngine.Player.GameModelImporter.LoadTrianglePositions(sourcePath);
+
+            string modelsDirectory = Path.Combine(AssetsDirectory, "Models");
+            Directory.CreateDirectory(modelsDirectory);
+
+            string fileName = Path.GetFileName(sourcePath);
+            string destination = Path.Combine(modelsDirectory, fileName);
+            string nameWithoutExtension = Path.GetFileNameWithoutExtension(fileName);
+            int suffix = 2;
+
+            while (File.Exists(destination))
+            {
+                fileName = $"{nameWithoutExtension}_{suffix++}{extension}";
+                destination = Path.Combine(modelsDirectory, fileName);
+            }
+
+            File.Copy(sourcePath, destination);
+            var mesh = CreateImportedGpuModel(vertices);
+            importedModels[destination] = mesh;
+
+            var obj = new SceneObject
+            {
+                Name = Path.GetFileNameWithoutExtension(fileName),
+                Type = "Model",
+                ModelPath = Path.Combine("Models", fileName).Replace('\\', '/'),
+                Position = Vector3.Zero,
+                Rotation = Vector3.Zero,
+                Scale = Vector3.One
+            };
+
+            scene.Objects.Add(obj);
+            selectedId = obj.Id;
+            SaveScene();
+            Log($"Imported model {fileName} ({mesh.VertexCount / 3} triangles).");
+            modelImportError = "";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            modelImportError = ex.GetBaseException().Message;
+            Log("Model import failed: " + modelImportError);
+            return false;
+        }
+    }
+
+    private GpuModel CreateImportedGpuModel(float[] trianglePositions)
+    {
+        int meshVao = GL.GenVertexArray();
+        int meshVbo = GL.GenBuffer();
+        GL.BindVertexArray(meshVao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, meshVbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, trianglePositions.Length * sizeof(float), trianglePositions, BufferUsageHint.StaticDraw);
+        GL.EnableVertexAttribArray(0);
+        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+        GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+        return new GpuModel(meshVao, meshVbo, trianglePositions.Length / 3);
+    }
+
+    private GpuModel GetImportedGpuModel(string relativePath)
+    {
+        string fullPath = Path.GetFullPath(Path.Combine(AssetsDirectory, relativePath));
+        string assetsRoot = Path.GetFullPath(AssetsDirectory) + Path.DirectorySeparatorChar;
+        if (!fullPath.StartsWith(assetsRoot, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Model path is outside the Assets folder.");
+
+        if (importedModels.TryGetValue(fullPath, out var cached))
+            return cached;
+
+        float[] vertices = KEngine.Player.GameModelImporter.LoadTrianglePositions(fullPath);
+        var loaded = CreateImportedGpuModel(vertices);
+        importedModels.Add(fullPath, loaded);
+        return loaded;
+    }
+
+    private static void CopyDirectory(string source, string destination)
+    {
+        if (!Directory.Exists(source))
+            throw new DirectoryNotFoundException("Assets folder not found: " + source);
+
+        Directory.CreateDirectory(destination);
+        foreach (string file in Directory.GetFiles(source))
+        {
+            string targetFile = Path.Combine(destination, Path.GetFileName(file));
+            File.Copy(file, targetFile, overwrite: true);
+        }
+
+        foreach (string directory in Directory.GetDirectories(source))
+        {
+            string targetDirectory = Path.Combine(destination, Path.GetFileName(directory));
+            CopyDirectory(directory, targetDirectory);
+        }
+    }
+
     private void SaveScene()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(scenePath)!);
-        File.WriteAllText(scenePath, JsonSerializer.Serialize(scene, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(scenePath, JsonSerializer.Serialize(scene, new JsonSerializerOptions { WriteIndented = true, IncludeFields = true }));
         status = "Saved " + scenePath; Log(status);
     }
     private void LoadScene(string path)
     {
-        if (!File.Exists(path)) { status = "Scene file not found: " + path; Log(status); return; }
-        try { scene = JsonSerializer.Deserialize<SceneDocument>(File.ReadAllText(path)) ?? new SceneDocument(); selectedId = scene.Objects.FirstOrDefault()?.Id; status = "Loaded " + path; Log(status); }
+        string fullPath = Path.GetFullPath(path);
+        if (!File.Exists(fullPath)) { status = "Scene file not found: " + fullPath; Log(status); return; }
+        try
+        {
+            scene = JsonSerializer.Deserialize<SceneDocument>(File.ReadAllText(fullPath), new JsonSerializerOptions { IncludeFields = true }) ?? new SceneDocument();
+            scenePath = fullPath;
+            selectedId = scene.Objects.FirstOrDefault()?.Id;
+            status = "Loaded " + scenePath;
+            Log(status);
+        }
         catch (Exception ex) { status = "Load failed: " + ex.Message; Log(status); }
     }
     private void Log(string message) { log.Add($"[{DateTime.Now:HH:mm:ss}] {message}"); }
@@ -273,25 +1302,99 @@ public sealed class EditorWindow : GameWindow
 
     private void CreateCubeBuffers()
     {
-        float[] vertices = {
+        float[] vertices =
+        {
             -0.5f,-0.5f,-0.5f,  0.5f,-0.5f,-0.5f,  0.5f,0.5f,-0.5f, -0.5f,0.5f,-0.5f,
-            -0.5f,-0.5f,0.5f,   0.5f,-0.5f,0.5f,   0.5f,0.5f,0.5f,  -0.5f,0.5f,0.5f };
-        uint[] indices = { 0,1,2,2,3,0, 4,6,5,6,4,7, 0,4,5,5,1,0, 3,2,6,6,7,3, 1,5,6,6,2,1, 0,3,7,7,4,0 };
-        vao = GL.GenVertexArray(); vbo = GL.GenBuffer(); ebo = GL.GenBuffer();
-        GL.BindVertexArray(vao); GL.BindBuffer(BufferTarget.ArrayBuffer, vbo); GL.BufferData(BufferTarget.ArrayBuffer, vertices.Length * sizeof(float), vertices, BufferUsageHint.StaticDraw);
-        GL.BindBuffer(BufferTarget.ElementArrayBuffer, ebo); GL.BufferData(BufferTarget.ElementArrayBuffer, indices.Length * sizeof(uint), indices, BufferUsageHint.StaticDraw);
-        GL.EnableVertexAttribArray(0); GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+            -0.5f,-0.5f, 0.5f,  0.5f,-0.5f, 0.5f,  0.5f,0.5f, 0.5f, -0.5f,0.5f, 0.5f
+        };
+        uint[] indices =
+        {
+            0,1,2, 2,3,0, 4,6,5, 6,4,7,
+            0,4,5, 5,1,0, 3,2,6, 6,7,3,
+            1,5,6, 6,2,1, 0,3,7, 7,4,0
+        };
+
+        vao = GL.GenVertexArray();
+        vbo = GL.GenBuffer();
+        ebo = GL.GenBuffer();
+
+        GL.BindVertexArray(vao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, vbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, vertices.Length * sizeof(float), vertices, BufferUsageHint.StaticDraw);
+        GL.BindBuffer(BufferTarget.ElementArrayBuffer, ebo);
+        GL.BufferData(BufferTarget.ElementArrayBuffer, indices.Length * sizeof(uint), indices, BufferUsageHint.StaticDraw);
+
+        GL.EnableVertexAttribArray(0);
+        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+
         GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+
+        float[] cameraLines =
+        {
+            0f, 0f, 0f,  -0.55f, -0.36f, -0.9f,
+            0f, 0f, 0f,   0.55f, -0.36f, -0.9f,
+            0f, 0f, 0f,  -0.55f,  0.36f, -0.9f,
+            0f, 0f, 0f,   0.55f,  0.36f, -0.9f,
+            -0.55f, -0.36f, -0.9f,  0.55f, -0.36f, -0.9f,
+             0.55f, -0.36f, -0.9f,  0.55f,  0.36f, -0.9f,
+             0.55f,  0.36f, -0.9f, -0.55f,  0.36f, -0.9f,
+            -0.55f,  0.36f, -0.9f, -0.55f, -0.36f, -0.9f
+        };
+
+        cameraLineVertexCount = cameraLines.Length / 3;
+        cameraLineVao = GL.GenVertexArray();
+        cameraLineVbo = GL.GenBuffer();
+        GL.BindVertexArray(cameraLineVao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, cameraLineVbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, cameraLines.Length * sizeof(float), cameraLines, BufferUsageHint.StaticDraw);
+        GL.EnableVertexAttribArray(0);
+        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+        GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
     }
+
     private void CreateShader()
     {
-        const string vs = "#version 330 core\nlayout(location=0) in vec3 aPos; uniform mat4 model; uniform mat4 view; uniform mat4 projection; void main(){gl_Position=projection*view*model*vec4(aPos,1.0);}";
-        const string fs = "#version 330 core\nout vec4 FragColor; uniform vec4 objectColor; void main(){FragColor=objectColor;}";
-        int v = GL.CreateShader(ShaderType.VertexShader); GL.ShaderSource(v, vs); GL.CompileShader(v); CheckShader(v);
-        int f = GL.CreateShader(ShaderType.FragmentShader); GL.ShaderSource(f, fs); GL.CompileShader(f); CheckShader(f);
-        shader = GL.CreateProgram(); GL.AttachShader(shader, v); GL.AttachShader(shader, f); GL.LinkProgram(shader);
-        GL.DeleteShader(v); GL.DeleteShader(f);
-        modelLocation = GL.GetUniformLocation(shader, "model"); viewLocation = GL.GetUniformLocation(shader, "view"); projectionLocation = GL.GetUniformLocation(shader, "projection"); colorLocation = GL.GetUniformLocation(shader, "objectColor");
+        const string vs = "#version 330 core\n" +
+            "layout(location=0) in vec3 aPos; " +
+            "uniform mat4 model; uniform mat4 view; uniform mat4 projection; " +
+            "void main(){ gl_Position = vec4(aPos, 1.0) * model * view * projection; }";
+
+        const string fs = "#version 330 core\n" +
+            "uniform vec4 objectColor; out vec4 FragColor; " +
+            "void main(){ FragColor = objectColor; }";
+
+        int v = GL.CreateShader(ShaderType.VertexShader);
+        GL.ShaderSource(v, vs);
+        GL.CompileShader(v);
+        CheckShader(v);
+
+        int f = GL.CreateShader(ShaderType.FragmentShader);
+        GL.ShaderSource(f, fs);
+        GL.CompileShader(f);
+        CheckShader(f);
+
+        shader = GL.CreateProgram();
+        GL.AttachShader(shader, v);
+        GL.AttachShader(shader, f);
+        GL.LinkProgram(shader);
+        GL.GetProgram(shader, GetProgramParameterName.LinkStatus, out int linked);
+        if (linked == 0)
+            throw new InvalidOperationException("Scene shader link failed: " + GL.GetProgramInfoLog(shader));
+
+        GL.DeleteShader(v);
+        GL.DeleteShader(f);
+
+        modelLocation = GL.GetUniformLocation(shader, "model");
+        viewLocation = GL.GetUniformLocation(shader, "view");
+        projectionLocation = GL.GetUniformLocation(shader, "projection");
+        colorLocation = GL.GetUniformLocation(shader, "objectColor");
+
+        if (modelLocation < 0 || viewLocation < 0 || projectionLocation < 0 || colorLocation < 0)
+            throw new InvalidOperationException(
+                $"Scene shader uniforms invalid: model={modelLocation}, view={viewLocation}, " +
+                $"projection={projectionLocation}, color={colorLocation}");
     }
     private static void CheckShader(int id) { GL.GetShader(id, ShaderParameter.CompileStatus, out int ok); if (ok == 0) throw new Exception(GL.GetShaderInfoLog(id)); }
 }
@@ -320,15 +1423,55 @@ public sealed class ImGuiController
     public void WindowResized(int w, int h) { width = w; height = h; }
     public void Update(EditorWindow window, float dt)
     {
-        var io = ImGui.GetIO(); io.DisplaySize = new Vector2(width, height); io.DeltaTime = Math.Max(dt, 1f / 1000f);
-        var m = window.MouseState; io.MousePosition = new Vector2(m.X, m.Y);
-        io.MouseDown[0] = m.IsButtonDown(MouseButton.Left); io.MouseDown[1] = m.IsButtonDown(MouseButton.Right); io.MouseDown[2] = m.IsButtonDown(MouseButton.Middle);
-        io.MouseWheel = m.ScrollDelta.Y;
-        var k = window.KeyboardState;
-        io.AddKeyEvent(ImGuiKey.Tab, k.IsKeyDown(Keys.Tab)); io.AddKeyEvent(ImGuiKey.Enter, k.IsKeyDown(Keys.Enter)); io.AddKeyEvent(ImGuiKey.Escape, k.IsKeyDown(Keys.Escape));
-        io.AddKeyEvent(ImGuiKey.Backspace, k.IsKeyDown(Keys.Backspace)); io.AddKeyEvent(ImGuiKey.Delete, k.IsKeyDown(Keys.Delete));
-        io.AddKeyEvent(ImGuiKey.LeftCtrl, k.IsKeyDown(Keys.LeftControl)); io.AddKeyEvent(ImGuiKey.LeftShift, k.IsKeyDown(Keys.LeftShift));
-        if (k.IsKeyDown(Keys.LeftControl) && k.IsKeyPressed(Keys.S)) { }
+        var io = ImGui.GetIO();
+        io.DisplaySize = new Vector2(width, height);
+        io.DeltaTime = Math.Max(dt, 1f / 1000f);
+
+        var mouse = window.MouseState;
+        io.MousePos = new Vector2(mouse.X, mouse.Y);
+        io.MouseDown[0] = mouse.IsButtonDown(MouseButton.Left);
+        io.MouseDown[1] = mouse.IsButtonDown(MouseButton.Right);
+        io.MouseDown[2] = mouse.IsButtonDown(MouseButton.Middle);
+        io.MouseWheel = mouse.ScrollDelta.Y;
+
+        var keyboard = window.KeyboardState;
+        io.AddKeyEvent(ImGuiKey.Tab, keyboard.IsKeyDown(Keys.Tab));
+        io.AddKeyEvent(ImGuiKey.Enter, keyboard.IsKeyDown(Keys.Enter));
+        io.AddKeyEvent(ImGuiKey.Escape, keyboard.IsKeyDown(Keys.Escape));
+        io.AddKeyEvent(ImGuiKey.Backspace, keyboard.IsKeyDown(Keys.Backspace));
+        io.AddKeyEvent(ImGuiKey.Delete, keyboard.IsKeyDown(Keys.Delete));
+        io.AddKeyEvent(ImGuiKey.Space, keyboard.IsKeyDown(Keys.Space));
+
+        io.AddKeyEvent(ImGuiKey.LeftArrow, keyboard.IsKeyDown(Keys.Left));
+        io.AddKeyEvent(ImGuiKey.RightArrow, keyboard.IsKeyDown(Keys.Right));
+        io.AddKeyEvent(ImGuiKey.UpArrow, keyboard.IsKeyDown(Keys.Up));
+        io.AddKeyEvent(ImGuiKey.DownArrow, keyboard.IsKeyDown(Keys.Down));
+        io.AddKeyEvent(ImGuiKey.Home, keyboard.IsKeyDown(Keys.Home));
+        io.AddKeyEvent(ImGuiKey.End, keyboard.IsKeyDown(Keys.End));
+        io.AddKeyEvent(ImGuiKey.PageUp, keyboard.IsKeyDown(Keys.PageUp));
+        io.AddKeyEvent(ImGuiKey.PageDown, keyboard.IsKeyDown(Keys.PageDown));
+        io.AddKeyEvent(ImGuiKey.Insert, keyboard.IsKeyDown(Keys.Insert));
+
+        io.AddKeyEvent(ImGuiKey.A, keyboard.IsKeyDown(Keys.A));
+        io.AddKeyEvent(ImGuiKey.C, keyboard.IsKeyDown(Keys.C));
+        io.AddKeyEvent(ImGuiKey.V, keyboard.IsKeyDown(Keys.V));
+        io.AddKeyEvent(ImGuiKey.X, keyboard.IsKeyDown(Keys.X));
+        io.AddKeyEvent(ImGuiKey.Y, keyboard.IsKeyDown(Keys.Y));
+        io.AddKeyEvent(ImGuiKey.Z, keyboard.IsKeyDown(Keys.Z));
+
+        bool ctrl = keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl);
+        bool shift = keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
+        bool alt = keyboard.IsKeyDown(Keys.LeftAlt) || keyboard.IsKeyDown(Keys.RightAlt);
+        io.AddKeyEvent(ImGuiKey.LeftCtrl, keyboard.IsKeyDown(Keys.LeftControl));
+        io.AddKeyEvent(ImGuiKey.RightCtrl, keyboard.IsKeyDown(Keys.RightControl));
+        io.AddKeyEvent(ImGuiKey.LeftShift, keyboard.IsKeyDown(Keys.LeftShift));
+        io.AddKeyEvent(ImGuiKey.RightShift, keyboard.IsKeyDown(Keys.RightShift));
+        io.AddKeyEvent(ImGuiKey.LeftAlt, keyboard.IsKeyDown(Keys.LeftAlt));
+        io.AddKeyEvent(ImGuiKey.RightAlt, keyboard.IsKeyDown(Keys.RightAlt));
+        io.AddKeyEvent(ImGuiKey.ModCtrl, ctrl);
+        io.AddKeyEvent(ImGuiKey.ModShift, shift);
+        io.AddKeyEvent(ImGuiKey.ModAlt, alt);
+
         ImGui.NewFrame();
     }
     public void Render() { ImGui.Render(); RenderDrawData(ImGui.GetDrawData()); }

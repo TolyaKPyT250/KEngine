@@ -1,0 +1,1825 @@
+{
+  "Name": "SHUNT — Maintenance Wing",
+  "Objects": [
+    {
+      "Id": "10000000-0000-4000-8000-000000000001",
+      "Name": "Main Camera",
+      "Type": "Camera",
+      "Position": {
+        "X": 27.304916,
+        "Y": 2.5700000000000003,
+        "Z": -5.524968
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.8,
+        "Z": 0.95,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": false,
+      "BlocksMovement": false,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 72,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000002",
+      "Name": "Player",
+      "Type": "Cube",
+      "Position": {
+        "X": 27.304916,
+        "Y": 0.95,
+        "Z": -5.524968
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.55,
+        "Y": 1.85,
+        "Z": 0.55
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "PLAYER",
+      "Visible": true,
+      "Color": {
+        "X": 0.12,
+        "Y": 0.76,
+        "Z": 0.9,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0.55,
+        "Y": 1.85,
+        "Z": 0.55
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000003",
+      "Name": "Flashlight",
+      "Type": "Light",
+      "Position": {
+        "X": 27.304916,
+        "Y": 2.5,
+        "Z": -5.524968
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": false,
+      "Color": {
+        "X": 1,
+        "Y": 0.9,
+        "Z": 0.72,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": false,
+      "BlocksMovement": false,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": false,
+      "LightRange": 13,
+      "LightAngle": 58,
+      "LightIntensity": 2.8
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000004",
+      "Name": "Maintenance Floor",
+      "Type": "Cube",
+      "Position": {
+        "X": 34,
+        "Y": -0.16,
+        "Z": -5.5
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 26,
+        "Y": 0.32,
+        "Z": 20
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.045,
+        "Y": 0.055,
+        "Z": 0.075,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000005",
+      "Name": "Maintenance Ceiling",
+      "Type": "Cube",
+      "Position": {
+        "X": 34,
+        "Y": 4,
+        "Z": -5.5
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 26,
+        "Y": 0.25,
+        "Z": 20
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.025,
+        "Y": 0.033,
+        "Z": 0.05,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000006",
+      "Name": "West Concrete Wall",
+      "Type": "Cube",
+      "Position": {
+        "X": 21,
+        "Y": 2,
+        "Z": -5.5
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.35,
+        "Y": 4,
+        "Z": 20
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.1,
+        "Y": 0.13,
+        "Z": 0.17,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000007",
+      "Name": "North Concrete Wall",
+      "Type": "Cube",
+      "Position": {
+        "X": 34,
+        "Y": 2,
+        "Z": -15.5
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 26,
+        "Y": 4,
+        "Z": 0.35
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.1,
+        "Y": 0.13,
+        "Z": 0.17,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000008",
+      "Name": "South Concrete Wall",
+      "Type": "Cube",
+      "Position": {
+        "X": 34,
+        "Y": 2,
+        "Z": 4.5
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 26,
+        "Y": 4,
+        "Z": 0.35
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.1,
+        "Y": 0.13,
+        "Z": 0.17,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000009",
+      "Name": "East Wall Segment A",
+      "Type": "Cube",
+      "Position": {
+        "X": 47,
+        "Y": 2,
+        "Z": -12
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.35,
+        "Y": 4,
+        "Z": 7
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.1,
+        "Y": 0.13,
+        "Z": 0.17,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000000a",
+      "Name": "East Wall Segment B",
+      "Type": "Cube",
+      "Position": {
+        "X": 47,
+        "Y": 2,
+        "Z": 0.8
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.35,
+        "Y": 4,
+        "Z": 7.4
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.1,
+        "Y": 0.13,
+        "Z": 0.17,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000000b",
+      "Name": "Partition Left",
+      "Type": "Cube",
+      "Position": {
+        "X": 31,
+        "Y": 2,
+        "Z": -12
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.25,
+        "Y": 4,
+        "Z": 7
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.08,
+        "Y": 0.11,
+        "Z": 0.16,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000000c",
+      "Name": "Partition Right",
+      "Type": "Cube",
+      "Position": {
+        "X": 31,
+        "Y": 2,
+        "Z": -1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.25,
+        "Y": 4,
+        "Z": 7
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.08,
+        "Y": 0.11,
+        "Z": 0.16,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000000d",
+      "Name": "Partition Crossbar",
+      "Type": "Cube",
+      "Position": {
+        "X": 31,
+        "Y": 3.8,
+        "Z": -6.5
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.25,
+        "Y": 0.4,
+        "Z": 4
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.08,
+        "Y": 0.11,
+        "Z": 0.16,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000000e",
+      "Name": "Storage Divider",
+      "Type": "Cube",
+      "Position": {
+        "X": 39,
+        "Y": 2,
+        "Z": -2.6
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.25,
+        "Y": 4,
+        "Z": 5.6
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.08,
+        "Y": 0.11,
+        "Z": 0.16,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000000f",
+      "Name": "Storage Divider Return",
+      "Type": "Cube",
+      "Position": {
+        "X": 42.5,
+        "Y": 2,
+        "Z": -5.3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 7,
+        "Y": 4,
+        "Z": 0.25
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.08,
+        "Y": 0.11,
+        "Z": 0.16,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000010",
+      "Name": "Fuse Cabinet Model",
+      "Type": "Model",
+      "Position": {
+        "X": 42.2,
+        "Y": 0.05,
+        "Z": -11.3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.018,
+        "Y": 0.018,
+        "Z": 0.018
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.32,
+        "Y": 0.42,
+        "Z": 0.5,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": false,
+      "BlocksMovement": false,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000011",
+      "Name": "Fuse Switch Model",
+      "Type": "Model",
+      "Position": {
+        "X": 42.2,
+        "Y": 1.4,
+        "Z": -11.05
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.02,
+        "Y": 0.02,
+        "Z": 0.02
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.8,
+        "Y": 0.66,
+        "Z": 0.24,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": false,
+      "BlocksMovement": false,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000012",
+      "Name": "Terminal Model",
+      "Type": "Model",
+      "Position": {
+        "X": 37.6,
+        "Y": 0,
+        "Z": -14.5
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.02,
+        "Y": 0.02,
+        "Z": 0.02
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.18,
+        "Y": 0.34,
+        "Z": 0.44,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": false,
+      "BlocksMovement": false,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000013",
+      "Name": "Save Station Model",
+      "Type": "Model",
+      "Position": {
+        "X": 23.4,
+        "Y": 0,
+        "Z": -11.6
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.018,
+        "Y": 0.018,
+        "Z": 0.018
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.25,
+        "Y": 0.42,
+        "Z": 0.46,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": false,
+      "BlocksMovement": false,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000014",
+      "Name": "DoorGermo Visual",
+      "Type": "Model",
+      "Position": {
+        "X": 47,
+        "Y": 0.1,
+        "Z": -5.5
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.012,
+        "Y": 0.012,
+        "Z": 0.012
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.28,
+        "Y": 0.34,
+        "Z": 0.42,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": false,
+      "BlocksMovement": false,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000015",
+      "Name": "Elevator Model",
+      "Type": "Model",
+      "Position": {
+        "X": 44.5,
+        "Y": 0,
+        "Z": -14.2
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.02,
+        "Y": 0.02,
+        "Z": 0.02
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.34,
+        "Z": 0.4,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": false,
+      "BlocksMovement": false,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000016",
+      "Name": "Shelf Detail",
+      "Type": "Model",
+      "Position": {
+        "X": 24.1,
+        "Y": 0,
+        "Z": -1.7
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.02,
+        "Y": 0.02,
+        "Z": 0.02
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.25,
+        "Z": 0.32,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": false,
+      "BlocksMovement": false,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000017",
+      "Name": "Fuse Panel",
+      "Type": "Cube",
+      "Position": {
+        "X": 41.3,
+        "Y": 1.25,
+        "Z": -11
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.85,
+        "Y": 1.4,
+        "Z": 0.55
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "INTERACTABLE",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.36,
+        "Z": 0.45,
+        "W": 1
+      },
+      "InteractionType": "FusePanel",
+      "InteractionPrompt": "Reset the maintenance breaker",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": false,
+      "IsTrigger": true,
+      "ColliderSize": {
+        "X": 1,
+        "Y": 1.6,
+        "Z": 0.7
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000018",
+      "Name": "Save Station",
+      "Type": "Cube",
+      "Position": {
+        "X": 23.6,
+        "Y": 0.85,
+        "Z": -11.6
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.85,
+        "Y": 1.1,
+        "Z": 0.75
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "INTERACTABLE",
+      "Visible": true,
+      "Color": {
+        "X": 0.13,
+        "Y": 0.58,
+        "Z": 0.58,
+        "W": 1
+      },
+      "InteractionType": "SaveStation",
+      "InteractionPrompt": "Save progress at the station",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": false,
+      "IsTrigger": true,
+      "ColliderSize": {
+        "X": 1,
+        "Y": 1.2,
+        "Z": 0.9
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000019",
+      "Name": "Terminal",
+      "Type": "Cube",
+      "Position": {
+        "X": 37.6,
+        "Y": 0.9,
+        "Z": -14.4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.85,
+        "Y": 1.6,
+        "Z": 0.5
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "INTERACTABLE",
+      "Visible": true,
+      "Color": {
+        "X": 0.13,
+        "Y": 0.34,
+        "Z": 0.48,
+        "W": 1
+      },
+      "InteractionType": "Terminal",
+      "InteractionPrompt": "Read maintenance terminal",
+      "InteractionText": "MAINTENANCE TERMINAL\\n\\nLOCAL GRID: OFFLINE\\n\\nTwo fuse cartridges are missing from the breaker cabinet. The emergency access gate will remain locked until the circuit is restored.\\n\\nNOTE: UV ink is visible only when the handheld lamp is switched to UV mode.",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": false,
+      "IsTrigger": true,
+      "ColliderSize": {
+        "X": 1,
+        "Y": 1.8,
+        "Z": 0.8
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000001a",
+      "Name": "Exit Door",
+      "Type": "Cube",
+      "Position": {
+        "X": 47,
+        "Y": 1.4,
+        "Z": -5.5
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.35,
+        "Y": 2.8,
+        "Z": 3.1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "DOOR",
+      "Visible": true,
+      "Color": {
+        "X": 0.18,
+        "Y": 0.35,
+        "Z": 0.46,
+        "W": 1
+      },
+      "InteractionType": "Exit",
+      "InteractionPrompt": "Open the emergency access gate",
+      "InteractionText": "The access gate is locked while the local grid is offline.",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0.45,
+        "Y": 2.8,
+        "Z": 3.1
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000001b",
+      "Name": "Exit Threshold",
+      "Type": "Cube",
+      "Position": {
+        "X": 49.2,
+        "Y": 0.6,
+        "Z": -5.5
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.8,
+        "Y": 1.2,
+        "Z": 2.2
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "INTERACTABLE",
+      "Visible": true,
+      "Color": {
+        "X": 0.12,
+        "Y": 0.55,
+        "Z": 0.35,
+        "W": 1
+      },
+      "InteractionType": "Exit",
+      "InteractionPrompt": "Enter the elevator",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": false,
+      "IsTrigger": true,
+      "ColliderSize": {
+        "X": 1,
+        "Y": 1.5,
+        "Z": 2.4
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000001c",
+      "Name": "Fuse 01",
+      "Type": "Cube",
+      "Position": {
+        "X": 25.8,
+        "Y": 0.45,
+        "Z": -12.1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.42,
+        "Y": 0.42,
+        "Z": 0.42
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "PICKUP",
+      "Visible": true,
+      "Color": {
+        "X": 0.96,
+        "Y": 0.72,
+        "Z": 0.22,
+        "W": 1
+      },
+      "InteractionType": "Fuse",
+      "InteractionPrompt": "Pick up fuse cartridge",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": false,
+      "IsTrigger": true,
+      "ColliderSize": {
+        "X": 0.5,
+        "Y": 0.5,
+        "Z": 0.5
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000001d",
+      "Name": "Fuse 02",
+      "Type": "Cube",
+      "Position": {
+        "X": 36.4,
+        "Y": 0.45,
+        "Z": -3.4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.42,
+        "Y": 0.42,
+        "Z": 0.42
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "PICKUP",
+      "Visible": true,
+      "Color": {
+        "X": 0.96,
+        "Y": 0.72,
+        "Z": 0.22,
+        "W": 1
+      },
+      "InteractionType": "Fuse",
+      "InteractionPrompt": "Pick up fuse cartridge",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": false,
+      "IsTrigger": true,
+      "ColliderSize": {
+        "X": 0.5,
+        "Y": 0.5,
+        "Z": 0.5
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000001e",
+      "Name": "Spare Battery",
+      "Type": "Cube",
+      "Position": {
+        "X": 28.8,
+        "Y": 0.38,
+        "Z": -12.4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.38,
+        "Y": 0.55,
+        "Z": 0.38
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "PICKUP",
+      "Visible": true,
+      "Color": {
+        "X": 0.24,
+        "Y": 0.74,
+        "Z": 0.96,
+        "W": 1
+      },
+      "InteractionType": "Battery",
+      "InteractionPrompt": "Pick up spare battery",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": false,
+      "IsTrigger": true,
+      "ColliderSize": {
+        "X": 0.45,
+        "Y": 0.6,
+        "Z": 0.45
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-00000000001f",
+      "Name": "Handwritten Log",
+      "Type": "Cube",
+      "Position": {
+        "X": 36.2,
+        "Y": 1.25,
+        "Z": -13.1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.55,
+        "Y": 0.12,
+        "Z": 0.42
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "INTERACTABLE",
+      "Visible": true,
+      "Color": {
+        "X": 0.62,
+        "Y": 0.56,
+        "Z": 0.38,
+        "W": 1
+      },
+      "InteractionType": "Note",
+      "InteractionPrompt": "Read the maintenance note",
+      "InteractionText": "SHIFT LOG — 02:14\\n\\nThe local grid failed again. Two cartridges were removed from the breaker panel and left in the maintenance wing.\\n\\nThe scanner still follows its old patrol route. Keep out of its direct scan and use the service alcoves.\\n\\nThe UV markings on the wall indicate the correct service route.",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": false,
+      "IsTrigger": true,
+      "ColliderSize": {
+        "X": 0.7,
+        "Y": 0.35,
+        "Z": 0.6
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000020",
+      "Name": "UV Maintenance Marking",
+      "Type": "Cube",
+      "Position": {
+        "X": 29.3,
+        "Y": 1.5,
+        "Z": -14.95
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1.1,
+        "Y": 0.55,
+        "Z": 0.035
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "UV_MARK",
+      "Visible": false,
+      "Color": {
+        "X": 0.42,
+        "Y": 0.45,
+        "Z": 0.98,
+        "W": 1
+      },
+      "InteractionType": "Note",
+      "InteractionPrompt": "Read the UV maintenance marking",
+      "InteractionText": "UV MARKING: PANEL ACCESS → EAST SERVICE WALL",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": false,
+      "IsTrigger": true,
+      "ColliderSize": {
+        "X": 1.2,
+        "Y": 0.65,
+        "Z": 0.08
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000021",
+      "Name": "Security Scanner",
+      "Type": "Cube",
+      "Position": {
+        "X": 36,
+        "Y": 1.45,
+        "Z": -7.2
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.6,
+        "Y": 0.55,
+        "Z": 0.6
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "PATROL",
+      "Visible": true,
+      "Color": {
+        "X": 0.95,
+        "Y": 0.2,
+        "Z": 0.18,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": false,
+      "IsTrigger": true,
+      "ColliderSize": {
+        "X": 0.7,
+        "Y": 0.7,
+        "Z": 0.7
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000022",
+      "Name": "Service Locker",
+      "Type": "Cube",
+      "Position": {
+        "X": 22.1,
+        "Y": 1.1,
+        "Z": -6.8
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1.2,
+        "Y": 2.2,
+        "Z": 1.4
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "",
+      "Visible": true,
+      "Color": {
+        "X": 0.12,
+        "Y": 0.18,
+        "Z": 0.24,
+        "W": 1
+      },
+      "InteractionType": "HideSpot",
+      "InteractionPrompt": "Hide in the service locker",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": true,
+      "BlocksMovement": true,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 1.2,
+        "Y": 2.2,
+        "Z": 1.4
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    },
+    {
+      "Id": "10000000-0000-4000-8000-000000000023",
+      "Name": "Game Manager",
+      "Type": "Empty",
+      "Position": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "Scripts/SHUNTGameController.cs",
+      "ModelPath": "",
+      "Tag": "MANAGER",
+      "Visible": false,
+      "Color": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1,
+        "W": 1
+      },
+      "InteractionType": "",
+      "InteractionPrompt": "",
+      "InteractionText": "",
+      "DataId": "",
+      "ColliderEnabled": false,
+      "BlocksMovement": false,
+      "IsTrigger": false,
+      "ColliderSize": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "ColliderCenter": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "FieldOfView": 60,
+      "LightEnabled": true,
+      "LightRange": 14,
+      "LightAngle": 65,
+      "LightIntensity": 1
+    }
+  ]
+}
