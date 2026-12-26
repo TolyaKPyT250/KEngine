@@ -26,8 +26,22 @@ public sealed class SceneObject
     public string ScriptPath { get; set; } = "";
     public string ModelPath { get; set; } = "";
     public string Tag { get; set; } = "";
+    public string InteractionType { get; set; } = "";
+    public string InteractionPrompt { get; set; } = "";
+    public string InteractionText { get; set; } = "";
+    public string DataId { get; set; } = "";
     public bool Visible { get; set; } = true;
     public Vector4 Color { get; set; } = new Vector4(0.35f, 0.68f, 0.92f, 1f);
+    public bool ColliderEnabled { get; set; } = true;
+    public bool BlocksMovement { get; set; } = true;
+    public bool IsTrigger { get; set; }
+    public Vector3 ColliderSize { get; set; } = Vector3.Zero;
+    public Vector3 ColliderCenter { get; set; } = Vector3.Zero;
+    public float FieldOfView { get; set; } = 60f;
+    public bool LightEnabled { get; set; } = true;
+    public float LightRange { get; set; } = 14f;
+    public float LightAngle { get; set; } = 65f;
+    public float LightIntensity { get; set; } = 1f;
 }
 
 public sealed class SceneDocument
