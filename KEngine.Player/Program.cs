@@ -7,6 +7,7 @@ using OpenTK.Mathematics;
 using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
 using OpenTK.Windowing.GraphicsLibraryFramework;
+using NVector2 = System.Numerics.Vector2;
 using NVector3 = System.Numerics.Vector3;
 using NVector4 = System.Numerics.Vector4;
 using OVector3 = OpenTK.Mathematics.Vector3;
@@ -24,8 +25,21 @@ public sealed class SceneObject
     public string ScriptPath { get; set; } = "";
     public string ModelPath { get; set; } = "";
     public string Tag { get; set; } = "";
+    public string InteractionType { get; set; } = "";
+    public string InteractionText { get; set; } = "";
+    public string DataId { get; set; } = "";
     public bool Visible { get; set; } = true;
     public NVector4 Color { get; set; } = new NVector4(0.35f, 0.68f, 0.92f, 1f);
+    public bool ColliderEnabled { get; set; } = true;
+    public bool BlocksMovement { get; set; } = true;
+    public bool IsTrigger { get; set; }
+    public NVector3 ColliderSize { get; set; } = NVector3.Zero;
+    public NVector3 ColliderCenter { get; set; } = NVector3.Zero;
+    public float FieldOfView { get; set; } = 60f;
+    public bool LightEnabled { get; set; } = true;
+    public float LightRange { get; set; } = 14f;
+    public float LightAngle { get; set; } = 65f;
+    public float LightIntensity { get; set; } = 1f;
 }
 
 public sealed class SceneDocument
@@ -36,24 +50,80 @@ public sealed class SceneDocument
 
 public enum GameKey
 {
-    W, A, S, D, Up, Down, Left, Right, Space, Shift, Escape
+    W, A, S, D, Up, Down, Left, Right, Space, Shift, Escape,
+    E, F, R, Q, C, Tab, Enter, LeftControl
+}
+
+public enum GameMouseButton
+{
+    Left, Right, Middle
 }
 
 public sealed class GameInput
 {
     private readonly Func<GameKey, bool> isKeyDown;
-    internal GameInput(Func<GameKey, bool> isKeyDown) => this.isKeyDown = isKeyDown;
+    private readonly Func<GameKey, bool> isKeyPressed;
+    private readonly Func<NVector2> mouseDelta;
+    private readonly Func<GameMouseButton, bool> isMouseButtonDown;
+
+    internal GameInput(
+        Func<GameKey, bool> isKeyDown,
+        Func<GameKey, bool> isKeyPressed,
+        Func<NVector2> mouseDelta,
+        Func<GameMouseButton, bool> isMouseButtonDown)
+    {
+        this.isKeyDown = isKeyDown;
+        this.isKeyPressed = isKeyPressed;
+        this.mouseDelta = mouseDelta;
+        this.isMouseButtonDown = isMouseButtonDown;
+    }
+
     public bool IsKeyDown(GameKey key) => isKeyDown(key);
+    public bool IsKeyPressed(GameKey key) => isKeyPressed(key);
+    public NVector2 MouseDelta => mouseDelta();
+    public bool IsMouseButtonDown(GameMouseButton button) => isMouseButtonDown(button);
+}
+
+public sealed class GameHudData
+{
+    public string Objective { get; set; } = "Explore the facility.";
+    public string Status { get; set; } = "";
+    public string InteractionPrompt { get; set; } = "";
+    public string InventoryText { get; set; } = "";
+    public string NoteTitle { get; set; } = "";
+    public string NoteText { get; set; } = "";
+    public string FlashlightLabel { get; set; } = "OFF";
+    public float BatteryPercent { get; set; }
+    public bool IsPaused { get; set; }
+    public bool NoteOpen { get; set; }
+    public bool ShowCrosshair { get; set; } = true;
+}
+
+public sealed class GameRaycastHit
+{
+    public SceneObject Object { get; }
+    public float Distance { get; }
+    public NVector3 Point { get; }
+
+    internal GameRaycastHit(SceneObject obj, float distance, NVector3 point)
+    {
+        Object = obj;
+        Distance = distance;
+        Point = point;
+    }
 }
 
 public sealed class GameScriptContext
 {
     private readonly Action<string> logger;
     private readonly Action<string> setWindowTitle;
+    private readonly Action<bool> setCursorCaptured;
 
     public SceneObject GameObject { get; }
     public IReadOnlyList<SceneObject> Objects { get; }
     public GameInput Input { get; }
+    public GameHudData Hud { get; }
+    public string PersistentDataPath { get; }
     public float DeltaTime { get; internal set; }
     public float Time { get; internal set; }
 
@@ -61,14 +131,20 @@ public sealed class GameScriptContext
         SceneObject gameObject,
         IReadOnlyList<SceneObject> objects,
         GameInput input,
+        GameHudData hud,
+        string persistentDataPath,
         Action<string> logger,
-        Action<string> setWindowTitle)
+        Action<string> setWindowTitle,
+        Action<bool> setCursorCaptured)
     {
         GameObject = gameObject;
         Objects = objects;
         Input = input;
+        Hud = hud;
+        PersistentDataPath = persistentDataPath;
         this.logger = logger;
         this.setWindowTitle = setWindowTitle;
+        this.setCursorCaptured = setCursorCaptured;
     }
 
     public SceneObject? FindObject(string name) =>
@@ -77,19 +153,170 @@ public sealed class GameScriptContext
     public IEnumerable<SceneObject> FindByTag(string tag) =>
         Objects.Where(o => string.Equals(o.Tag, tag, StringComparison.OrdinalIgnoreCase));
 
-    public bool OverlapsXZ(SceneObject a, SceneObject b, float padding = 0f)
+    public bool Overlaps(SceneObject a, SceneObject b, float padding = 0f)
     {
-        float halfAx = MathF.Abs(a.Scale.X) * 0.5f + padding;
-        float halfAz = MathF.Abs(a.Scale.Z) * 0.5f + padding;
-        float halfBx = MathF.Abs(b.Scale.X) * 0.5f;
-        float halfBz = MathF.Abs(b.Scale.Z) * 0.5f;
-
-        return MathF.Abs(a.Position.X - b.Position.X) <= halfAx + halfBx &&
-               MathF.Abs(a.Position.Z - b.Position.Z) <= halfAz + halfBz;
+        var ac = a.Position + a.ColliderCenter;
+        var bc = b.Position + b.ColliderCenter;
+        var ah = GetHalfExtents(a) + new NVector3(padding);
+        var bh = GetHalfExtents(b);
+        return MathF.Abs(ac.X - bc.X) <= ah.X + bh.X &&
+               MathF.Abs(ac.Y - bc.Y) <= ah.Y + bh.Y &&
+               MathF.Abs(ac.Z - bc.Z) <= ah.Z + bh.Z;
     }
 
+    public bool OverlapsXZ(SceneObject a, SceneObject b, float padding = 0f)
+    {
+        var ac = a.Position + a.ColliderCenter;
+        var bc = b.Position + b.ColliderCenter;
+        var ah = GetHalfExtents(a) + new NVector3(padding);
+        var bh = GetHalfExtents(b);
+        return MathF.Abs(ac.X - bc.X) <= ah.X + bh.X &&
+               MathF.Abs(ac.Z - bc.Z) <= ah.Z + bh.Z;
+    }
+
+    public GameRaycastHit? Raycast(
+        NVector3 origin,
+        NVector3 direction,
+        float maxDistance,
+        SceneObject? ignore = null)
+    {
+        if (direction.LengthSquared() < 0.000001f || maxDistance <= 0f)
+            return null;
+
+        direction = NVector3.Normalize(direction);
+        GameRaycastHit? closest = null;
+
+        foreach (var obj in Objects)
+        {
+            if (ReferenceEquals(obj, ignore) || !obj.Visible || !obj.ColliderEnabled ||
+                obj.Type is "Camera" or "Light" or "Empty")
+                continue;
+
+            var center = obj.Position + obj.ColliderCenter;
+            var half = GetHalfExtents(obj);
+            var min = center - half;
+            var max = center + half;
+
+            if (RayIntersectsBox(origin, direction, min, max, maxDistance, out float distance) &&
+                (closest is null || distance < closest.Distance))
+            {
+                closest = new GameRaycastHit(obj, distance, origin + direction * distance);
+            }
+        }
+
+        return closest;
+    }
+
+    public NVector3 MoveWithCollisions(SceneObject mover, NVector3 delta)
+    {
+        NVector3 start = mover.Position;
+        NVector3 candidate = start;
+
+        // Resolve each axis separately, allowing the player to slide along walls.
+        candidate.X += delta.X;
+        if (!Collides(mover, candidate))
+            mover.Position = candidate;
+        else
+            candidate.X = mover.Position.X;
+
+        candidate.Y += delta.Y;
+        if (!Collides(mover, candidate))
+            mover.Position = candidate;
+        else
+            candidate.Y = mover.Position.Y;
+
+        candidate.Z += delta.Z;
+        if (!Collides(mover, candidate))
+            mover.Position = candidate;
+        else
+            candidate.Z = mover.Position.Z;
+
+        return mover.Position - start;
+    }
+
+    public void SetCursorCaptured(bool captured) => setCursorCaptured(captured);
     public void SetWindowTitle(string title) => setWindowTitle(title);
     public void Log(string message) => logger($"[{GameObject.Name}] {message}");
+
+    private bool Collides(SceneObject mover, NVector3 testPosition)
+    {
+        var old = mover.Position;
+        var testCenter = testPosition + mover.ColliderCenter;
+        var testHalf = GetHalfExtents(mover);
+
+        foreach (var other in Objects)
+        {
+            if (ReferenceEquals(other, mover) || !other.Visible || !other.ColliderEnabled ||
+                !other.BlocksMovement || other.IsTrigger ||
+                other.Type is "Camera" or "Light" or "Empty")
+                continue;
+
+            var otherCenter = other.Position + other.ColliderCenter;
+            var otherHalf = GetHalfExtents(other);
+            if (MathF.Abs(testCenter.X - otherCenter.X) < testHalf.X + otherHalf.X - 0.0001f &&
+                MathF.Abs(testCenter.Y - otherCenter.Y) < testHalf.Y + otherHalf.Y - 0.0001f &&
+                MathF.Abs(testCenter.Z - otherCenter.Z) < testHalf.Z + otherHalf.Z - 0.0001f)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static NVector3 GetHalfExtents(SceneObject obj)
+    {
+        var size = obj.ColliderSize.LengthSquared() > 0.000001f
+            ? obj.ColliderSize
+            : obj.Scale;
+        return new NVector3(
+            MathF.Max(0.005f, MathF.Abs(size.X) * 0.5f),
+            MathF.Max(0.005f, MathF.Abs(size.Y) * 0.5f),
+            MathF.Max(0.005f, MathF.Abs(size.Z) * 0.5f));
+    }
+
+    private static bool RayIntersectsBox(
+        NVector3 origin,
+        NVector3 direction,
+        NVector3 min,
+        NVector3 max,
+        float maxDistance,
+        out float distance)
+    {
+        float near = 0f;
+        float far = maxDistance;
+
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float o = axis == 0 ? origin.X : axis == 1 ? origin.Y : origin.Z;
+            float d = axis == 0 ? direction.X : axis == 1 ? direction.Y : direction.Z;
+            float lo = axis == 0 ? min.X : axis == 1 ? min.Y : min.Z;
+            float hi = axis == 0 ? max.X : axis == 1 ? max.Y : max.Z;
+
+            if (MathF.Abs(d) < 0.000001f)
+            {
+                if (o < lo || o > hi)
+                {
+                    distance = 0f;
+                    return false;
+                }
+                continue;
+            }
+
+            float a = (lo - o) / d;
+            float b = (hi - o) / d;
+            if (a > b) (a, b) = (b, a);
+            near = MathF.Max(near, a);
+            far = MathF.Min(far, b);
+
+            if (near > far)
+            {
+                distance = 0f;
+                return false;
+            }
+        }
+
+        distance = near;
+        return far >= 0f && near <= maxDistance;
+    }
 }
 
 public interface IKEngineScript
@@ -178,6 +405,7 @@ internal sealed class PlayerGameWindow : GameWindow
         GL.ClearColor(0.10f, 0.11f, 0.14f, 1f);
         CreateCube();
         CreateShader();
+        hudOverlay = new ImGuiPlayerOverlay(ClientSize.X, ClientSize.Y);
         LoadScene();
         LoadScripts();
         Console.WriteLine($"KEngine Player started. Scene: {scene.Name}; objects: {scene.Objects.Count}");
@@ -186,9 +414,6 @@ internal sealed class PlayerGameWindow : GameWindow
     protected override void OnUpdateFrame(FrameEventArgs args)
     {
         base.OnUpdateFrame(args);
-        if (KeyboardState.IsKeyPressed(Keys.Escape))
-            Close();
-
         float deltaTime = Math.Clamp((float)args.Time, 0f, 0.1f);
         elapsedTime += deltaTime;
 
@@ -209,6 +434,15 @@ internal sealed class PlayerGameWindow : GameWindow
                 Console.WriteLine($"Script disabled after Update error: {ex.GetBaseException().Message}");
             }
         }
+
+        hudOverlay?.Update(this, deltaTime, hud);
+    }
+
+    protected override void OnResize(ResizeEventArgs e)
+    {
+        base.OnResize(e);
+        GL.Viewport(0, 0, e.Width, e.Height);
+        hudOverlay?.WindowResized(e.Width, e.Height);
     }
 
     protected override void OnRenderFrame(FrameEventArgs args)
@@ -312,11 +546,15 @@ internal sealed class PlayerGameWindow : GameWindow
         }
 
         GL.BindVertexArray(0);
+        hudOverlay?.Render();
         SwapBuffers();
     }
 
     protected override void OnUnload()
     {
+        hudOverlay?.Dispose();
+        if (cursorCaptured)
+            SetCursorCaptured(false);
         foreach (var model in importedModels.Values)
         {
             GL.DeleteVertexArray(model.Vao);
@@ -355,21 +593,41 @@ internal sealed class PlayerGameWindow : GameWindow
         }
     }
 
-    private bool IsGameKeyDown(GameKey key) => key switch
+    private bool cursorCaptured;
+    private readonly GameHudData hud = new();
+    private ImGuiPlayerOverlay? hudOverlay;
+
+    private bool IsGameKeyDown(GameKey key) => MapKey(key) is { } mapped && KeyboardState.IsKeyDown(mapped);
+    private bool IsGameKeyPressed(GameKey key) => MapKey(key) is { } mapped && KeyboardState.IsKeyPressed(mapped);
+    private static Keys? MapKey(GameKey key) => key switch
     {
-        GameKey.W => KeyboardState.IsKeyDown(Keys.W),
-        GameKey.A => KeyboardState.IsKeyDown(Keys.A),
-        GameKey.S => KeyboardState.IsKeyDown(Keys.S),
-        GameKey.D => KeyboardState.IsKeyDown(Keys.D),
-        GameKey.Up => KeyboardState.IsKeyDown(Keys.Up),
-        GameKey.Down => KeyboardState.IsKeyDown(Keys.Down),
-        GameKey.Left => KeyboardState.IsKeyDown(Keys.Left),
-        GameKey.Right => KeyboardState.IsKeyDown(Keys.Right),
-        GameKey.Space => KeyboardState.IsKeyDown(Keys.Space),
-        GameKey.Shift => KeyboardState.IsKeyDown(Keys.LeftShift) || KeyboardState.IsKeyDown(Keys.RightShift),
-        GameKey.Escape => KeyboardState.IsKeyDown(Keys.Escape),
+        GameKey.W => Keys.W, GameKey.A => Keys.A, GameKey.S => Keys.S, GameKey.D => Keys.D,
+        GameKey.Up => Keys.Up, GameKey.Down => Keys.Down, GameKey.Left => Keys.Left, GameKey.Right => Keys.Right,
+        GameKey.Space => Keys.Space, GameKey.Shift => Keys.LeftShift, GameKey.Escape => Keys.Escape,
+        GameKey.E => Keys.E, GameKey.F => Keys.F, GameKey.R => Keys.R, GameKey.Q => Keys.Q,
+        GameKey.C => Keys.C, GameKey.Tab => Keys.Tab, GameKey.Enter => Keys.Enter, GameKey.LeftControl => Keys.LeftControl,
+        _ => null
+    };
+
+    private NVector2 GetMouseDelta() => cursorCaptured
+        ? new NVector2(MouseState.Delta.X, MouseState.Delta.Y)
+        : NVector2.Zero;
+
+    private bool IsMouseButtonDown(GameMouseButton button) => button switch
+    {
+        GameMouseButton.Left => MouseState.IsButtonDown(OpenTK.Windowing.GraphicsLibraryFramework.MouseButton.Left),
+        GameMouseButton.Right => MouseState.IsButtonDown(OpenTK.Windowing.GraphicsLibraryFramework.MouseButton.Right),
+        GameMouseButton.Middle => MouseState.IsButtonDown(OpenTK.Windowing.GraphicsLibraryFramework.MouseButton.Middle),
         _ => false
     };
+
+    private void SetCursorCaptured(bool captured)
+    {
+        cursorCaptured = captured;
+        CursorState = captured
+            ? CursorState.Grabbed
+            : CursorState.Normal;
+    }
 
     private void LoadScripts()
     {
@@ -407,9 +665,12 @@ internal sealed class PlayerGameWindow : GameWindow
                 var context = new GameScriptContext(
                     obj,
                     scene.Objects,
-                    new GameInput(IsGameKeyDown),
+                    new GameInput(IsGameKeyDown, IsGameKeyPressed, GetMouseDelta, IsMouseButtonDown),
+                    hud,
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KEngine", "SHUNT"),
                     message => Console.WriteLine(message),
-                    title => Title = title);
+                    title => Title = title,
+                    SetCursorCaptured);
                 instance.Start(context);
                 scripts.Add(new RunningScript(instance, context));
                 Console.WriteLine($"Attached script {scriptType.Name} to {obj.Name}");
