@@ -9,3 +9,6 @@
 # Sample game output and CI packages
 /Games/NeonCircuit/Build/
 /artifacts/
+
+# Local SHUNT game builds
+/Games/SHUNT/Build/
