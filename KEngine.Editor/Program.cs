@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using ImGuiNET;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
@@ -20,6 +22,7 @@ public sealed class SceneObject
     public Vector3 Position { get; set; } = Vector3.Zero;
     public Vector3 Rotation { get; set; } = Vector3.Zero;
     public Vector3 Scale { get; set; } = Vector3.One;
+    public string ScriptPath { get; set; } = "";
 }
 
 public sealed class SceneDocument
@@ -59,7 +62,17 @@ public sealed class EditorWindow : GameWindow
     private OpenTK.Mathematics.Vector2 lastMouse;
     private bool orbiting;
     private bool sceneViewHovered;
+    private bool cursorCaptured;
+    private Process? gameProcess;
+    private Process? buildProcess;
+    private readonly ConcurrentQueue<string> pendingBuildOutput = new();
     private readonly List<string> log = new() { "KEngine Editor started.", "Create objects from the GameObject menu." };
+
+    private string EditorDirectory => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
+    private string RepositoryDirectory => Directory.GetParent(EditorDirectory)!.FullName;
+    private string AssetsDirectory => Path.Combine(EditorDirectory, "Assets");
+    private string PlayerProjectPath => Path.Combine(RepositoryDirectory, "KEngine.Player", "KEngine.Player.csproj");
+    private string BuildDirectory => Path.Combine(RepositoryDirectory, "Build");
 
     public EditorWindow() : base(GameWindowSettings.Default,
         new NativeWindowSettings { Title = "KEngine Editor", ClientSize = new Vector2i(1440, 900), APIVersion = new Version(3, 3), Profile = ContextProfile.Core }) { }
@@ -96,25 +109,85 @@ public sealed class EditorWindow : GameWindow
 
         float deltaTime = Math.Clamp((float)args.Time, 0f, 0.1f);
 
-        if (KeyboardState.IsKeyPressed(Keys.Escape))
-            orbiting = false;
+        while (pendingBuildOutput.TryDequeue(out var line))
+            Log("[Build] " + line);
+
+        if (buildProcess is { HasExited: true })
+        {
+            int exitCode = buildProcess.ExitCode;
+            buildProcess.Dispose();
+            buildProcess = null;
+
+            if (exitCode == 0)
+            {
+                CopyDirectory(AssetsDirectory, Path.Combine(BuildDirectory, "Assets"));
+                status = "Build completed: " + BuildDirectory;
+                Log(status);
+            }
+            else
+            {
+                status = $"Build failed (exit code {exitCode}).";
+                Log(status);
+            }
+        }
+
+        if (gameProcess is { HasExited: true })
+        {
+            Log($"Game process exited with code {gameProcess.ExitCode}.");
+            gameProcess.Dispose();
+            gameProcess = null;
+            playing = false;
+        }
+
+        if (KeyboardState.IsKeyPressed(Keys.Escape) && cursorCaptured)
+        {
+            CursorState = OpenTK.Windowing.Common.CursorState.Normal;
+            cursorCaptured = false;
+        }
 
         if (KeyboardState.IsKeyDown(Keys.LeftControl) && KeyboardState.IsKeyPressed(Keys.S))
             SaveScene();
 
         if (sceneViewHovered && MouseState.IsButtonPressed(MouseButton.Middle))
             orbiting = true;
-
         if (MouseState.IsButtonReleased(MouseButton.Middle))
             orbiting = false;
 
         bool flyLook = sceneViewHovered && MouseState.IsButtonDown(MouseButton.Right);
+        if (flyLook && !cursorCaptured)
+        {
+            CursorState = OpenTK.Windowing.Common.CursorState.Grabbed;
+            cursorCaptured = true;
+        }
+        else if (!flyLook && cursorCaptured)
+        {
+            CursorState = OpenTK.Windowing.Common.CursorState.Normal;
+            cursorCaptured = false;
+        }
+
+        if (sceneViewHovered && KeyboardState.IsKeyPressed(Keys.F))
+        {
+            var focused = scene.Objects.FirstOrDefault(o => o.Id == selectedId);
+            if (focused is not null)
+            {
+                cameraTarget = focused.Position;
+                distance = Math.Clamp(distance, 3f, 8f);
+            }
+        }
+
+        if (sceneViewHovered && KeyboardState.IsKeyPressed(Keys.Home))
+        {
+            cameraTarget = Vector3.Zero;
+            yaw = -0.65f;
+            pitch = 0.35f;
+            distance = 8f;
+        }
 
         if (orbiting || flyLook)
         {
-            var mouseDelta = MouseState.Position - lastMouse;
-            yaw += mouseDelta.X * 0.006f;
-            pitch = Math.Clamp(pitch - mouseDelta.Y * 0.006f, -1.45f, 1.45f);
+            var mouseDelta = flyLook ? MouseState.Delta : MouseState.Position - lastMouse;
+            yaw += mouseDelta.X * 0.0035f;
+            pitch = Math.Clamp(pitch - mouseDelta.Y * 0.0035f, -1.45f, 1.45f);
         }
 
         lastMouse = MouseState.Position;
@@ -146,11 +219,20 @@ public sealed class EditorWindow : GameWindow
                 {
                     movement = Vector3.Normalize(movement);
                     float speed = KeyboardState.IsKeyDown(Keys.LeftShift) ||
-                                  KeyboardState.IsKeyDown(Keys.RightShift) ? 18f : 6f;
+                                  KeyboardState.IsKeyDown(Keys.RightShift) ? 24f : 8f;
                     cameraTarget += movement * speed * deltaTime;
                 }
             }
         }
+    }
+
+    protected override void OnUnload()
+    {
+        if (cursorCaptured)
+            CursorState = OpenTK.Windowing.Common.CursorState.Normal;
+        StopGame();
+        buildProcess?.Dispose();
+        base.OnUnload();
     }
 
     protected override void OnRenderFrame(FrameEventArgs args)
@@ -207,12 +289,13 @@ public sealed class EditorWindow : GameWindow
         ImGui.SetNextWindowPos(new Vector2(viewportPos.X + leftWidth, viewportPos.Y), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowSize(new Vector2(workSize.X - leftWidth - rightWidth, toolbarHeight), ImGuiCond.FirstUseEver);
         ImGui.Begin("Toolbar", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoScrollbar);
-        if (ImGui.Button("▶ Play")) { playing = !playing; Log(playing ? "Play mode started." : "Play mode stopped."); }
+        if (ImGui.Button("▶ Play")) StartGame();
         ImGui.SameLine();
-        if (ImGui.Button("Ⅱ Pause")) Log("Pause is reserved for the next milestone.");
+        if (ImGui.Button("■ Stop")) StopGame();
         ImGui.SameLine();
-        if (ImGui.Button("■ Stop")) { playing = false; Log("Play mode stopped."); }
-        ImGui.SameLine(); ImGui.TextDisabled("|  " + (playing ? "PLAYING" : "EDITING") + "  |  " + scene.Name);
+        if (ImGui.Button("Build")) StartBuild();
+        ImGui.SameLine();
+        ImGui.TextDisabled("|  " + (playing ? "PLAYING" : "EDITING") + "  |  " + scene.Name);
         ImGui.End();
 
         ImGui.SetNextWindowPos(new Vector2(viewportPos.X + workSize.X - rightWidth, viewportPos.Y), ImGuiCond.FirstUseEver);
@@ -256,6 +339,26 @@ public sealed class EditorWindow : GameWindow
             ImGui.Text("Components");
             ImGui.TextDisabled("Transform (built-in)");
             if (selected.Type is "Cube" or "Sphere") ImGui.TextDisabled("Mesh Renderer (built-in placeholder)");
+
+            ImGui.Separator();
+            ImGui.Text("Script");
+            if (string.IsNullOrWhiteSpace(selected.ScriptPath))
+            {
+                if (ImGui.Button("Add C# Script"))
+                    CreateScriptForObject(selected);
+            }
+            else
+            {
+                ImGui.TextWrapped(selected.ScriptPath);
+                if (ImGui.Button("Open Script")) OpenScript(selected);
+                ImGui.SameLine();
+                if (ImGui.Button("Remove Script"))
+                {
+                    selected.ScriptPath = "";
+                    SaveScene();
+                }
+            }
+
             if (ImGui.Button("Remove Object")) { scene.Objects.Remove(selected); selectedId = scene.Objects.FirstOrDefault()?.Id; }
         }
         ImGui.End();
@@ -264,7 +367,7 @@ public sealed class EditorWindow : GameWindow
         ImGui.SetNextWindowSize(new Vector2(workSize.X - leftWidth - rightWidth, workSize.Y - bottomHeight - toolbarHeight), ImGuiCond.FirstUseEver);
         ImGui.Begin("Scene View");
         sceneViewHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
-        ImGui.TextDisabled("MMB: orbit   |   RMB + WASD: move   |   Q/E: down/up   |   Shift: faster   |   Scroll: zoom");
+        ImGui.TextDisabled("MMB: orbit   |   RMB + WASD: fly (cursor captured)   |   Q/E: down/up   |   Shift: faster   |   F: focus selected   |   Home: reset");
         ImGui.TextDisabled(sceneDiagnostic);
         var sceneSize = ImGui.GetContentRegionAvail();
         int renderWidth = Math.Max(1, (int)sceneSize.X);
