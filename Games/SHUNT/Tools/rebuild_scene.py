@@ -23,7 +23,7 @@ CLASS_NAMES = {
     1: "GameObject", 4: "Transform", 20: "Camera", 23: "MeshRenderer",
     33: "MeshFilter", 43: "Mesh", 54: "Rigidbody", 64: "MeshCollider",
     65: "BoxCollider", 81: "AudioListener", 82: "AudioSource",
-    95: "Animator", 108: "Light", 114: "MonoBehaviour",
+    95: "Animator", 108: "Light", 114: "MonoBehaviour", 137: "SkinnedMeshRenderer",
     120: "LineRenderer", 135: "SphereCollider", 136: "CapsuleCollider",
     143: "CharacterController", 156: "Terrain", 157: "LightmapSettings",
     196: "NavMeshSettings", 223: "Canvas", 224: "RectTransform",
@@ -160,7 +160,7 @@ def main() -> int:
             asset_refs[guid] += 1
             if guid not in guids and not guid.startswith("0000000000000000"):
                 unresolved[guid] += 1
-        if class_id == 33 and owner:
+        if class_id in (33, 137) and owner:
             mesh_ref = re.search(r"(?m)^\s*m_Mesh:\s*(\{[^}]+\})", body)
             render_data.setdefault(owner, {})["meshReference"] = mesh_ref.group(1) if mesh_ref else ""
         elif class_id == 23 and owner:
