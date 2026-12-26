@@ -142,7 +142,7 @@ public sealed class ShuntGameController : IKEngineScript
 
     private void UpdateLookAndMovement(GameScriptContext context, float dt)
     {
-        if (player is null || camera is null)
+        if (player is null || camera is null || flashlight is null)
             return;
 
         var mouse = context.Input.MouseDelta;
