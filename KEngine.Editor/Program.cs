@@ -55,8 +55,10 @@ public sealed class EditorWindow : GameWindow
     private string sceneDiagnostic = "Scene renderer not initialized";
     private int modelLocation, viewLocation, projectionLocation, colorLocation;
     private float yaw = -0.65f, pitch = 0.35f, distance = 8f;
+    private Vector3 cameraTarget = Vector3.Zero;
     private OpenTK.Mathematics.Vector2 lastMouse;
     private bool orbiting;
+    private bool sceneViewHovered;
     private readonly List<string> log = new() { "KEngine Editor started.", "Create objects from the GameObject menu." };
 
     public EditorWindow() : base(GameWindowSettings.Default,
@@ -91,18 +93,64 @@ public sealed class EditorWindow : GameWindow
     protected override void OnUpdateFrame(FrameEventArgs args)
     {
         base.OnUpdateFrame(args);
-        if (KeyboardState.IsKeyPressed(Keys.Escape)) orbiting = false;
-        if (KeyboardState.IsKeyDown(Keys.LeftControl) && KeyboardState.IsKeyPressed(Keys.S)) SaveScene();
-        if (MouseState.IsButtonPressed(MouseButton.Middle)) { orbiting = true; lastMouse = MouseState.Position; }
-        if (MouseState.IsButtonReleased(MouseButton.Middle)) orbiting = false;
-        if (orbiting)
+
+        float deltaTime = Math.Clamp((float)args.Time, 0f, 0.1f);
+
+        if (KeyboardState.IsKeyPressed(Keys.Escape))
+            orbiting = false;
+
+        if (KeyboardState.IsKeyDown(Keys.LeftControl) && KeyboardState.IsKeyPressed(Keys.S))
+            SaveScene();
+
+        if (sceneViewHovered && MouseState.IsButtonPressed(MouseButton.Middle))
+            orbiting = true;
+
+        if (MouseState.IsButtonReleased(MouseButton.Middle))
+            orbiting = false;
+
+        bool flyLook = sceneViewHovered && MouseState.IsButtonDown(MouseButton.Right);
+
+        if (orbiting || flyLook)
         {
-            var delta = MouseState.Position - lastMouse;
-            yaw += delta.X * 0.006f;
-            pitch = Math.Clamp(pitch - delta.Y * 0.006f, -1.45f, 1.45f);
+            var mouseDelta = MouseState.Position - lastMouse;
+            yaw += mouseDelta.X * 0.006f;
+            pitch = Math.Clamp(pitch - mouseDelta.Y * 0.006f, -1.45f, 1.45f);
         }
+
         lastMouse = MouseState.Position;
-        distance = Math.Clamp(distance - MouseState.ScrollDelta.Y * 0.5f, 2f, 40f);
+
+        if (sceneViewHovered)
+        {
+            distance = Math.Clamp(distance - MouseState.ScrollDelta.Y * 0.5f, 2f, 100f);
+
+            if (flyLook && deltaTime > 0f)
+            {
+                float cosPitch = MathF.Cos(pitch);
+                var outward = new Vector3(
+                    cosPitch * MathF.Sin(yaw),
+                    MathF.Sin(pitch),
+                    cosPitch * MathF.Cos(yaw));
+
+                var forward = -Vector3.Normalize(outward);
+                var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+                var movement = Vector3.Zero;
+
+                if (KeyboardState.IsKeyDown(Keys.W)) movement += forward;
+                if (KeyboardState.IsKeyDown(Keys.S)) movement -= forward;
+                if (KeyboardState.IsKeyDown(Keys.D)) movement += right;
+                if (KeyboardState.IsKeyDown(Keys.A)) movement -= right;
+                if (KeyboardState.IsKeyDown(Keys.E)) movement += Vector3.UnitY;
+                if (KeyboardState.IsKeyDown(Keys.Q)) movement -= Vector3.UnitY;
+
+                if (movement.LengthSquared > 0f)
+                {
+                    movement = Vector3.Normalize(movement);
+                    float speed = KeyboardState.IsKeyDown(Keys.LeftShift) ||
+                                  KeyboardState.IsKeyDown(Keys.RightShift) ? 18f : 6f;
+                    cameraTarget += movement * speed * deltaTime;
+                }
+            }
+        }
     }
 
     protected override void OnRenderFrame(FrameEventArgs args)
@@ -215,7 +263,8 @@ public sealed class EditorWindow : GameWindow
         ImGui.SetNextWindowPos(new Vector2(viewportPos.X + leftWidth, viewportPos.Y + toolbarHeight), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowSize(new Vector2(workSize.X - leftWidth - rightWidth, workSize.Y - bottomHeight - toolbarHeight), ImGuiCond.FirstUseEver);
         ImGui.Begin("Scene View");
-        ImGui.TextDisabled("MMB: orbit   |   Scroll: zoom   |   Select objects in Hierarchy");
+        sceneViewHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
+        ImGui.TextDisabled("MMB: orbit   |   RMB + WASD: move   |   Q/E: down/up   |   Shift: faster   |   Scroll: zoom");
         ImGui.TextDisabled(sceneDiagnostic);
         var sceneSize = ImGui.GetContentRegionAvail();
         int renderWidth = Math.Max(1, (int)sceneSize.X);
@@ -318,14 +367,15 @@ public sealed class EditorWindow : GameWindow
         GL.ClearColor(0.105f, 0.115f, 0.135f, 1f);
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
-        var eye = new Vector3(
+        var eyeOffset = new Vector3(
             MathF.Cos(pitch) * MathF.Sin(yaw),
             MathF.Sin(pitch),
             MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
+        var eye = cameraTarget + eyeOffset;
 
         var view = Matrix4.LookAt(
             new OpenTK.Mathematics.Vector3(eye.X, eye.Y, eye.Z),
-            OpenTK.Mathematics.Vector3.Zero,
+            new OpenTK.Mathematics.Vector3(cameraTarget.X, cameraTarget.Y, cameraTarget.Z),
             OpenTK.Mathematics.Vector3.UnitY);
 
         var projection = Matrix4.CreatePerspectiveFieldOfView(
