@@ -54,8 +54,16 @@ public static class Program
 {
     public static void Main(string[] args)
     {
-        using var editor = new EditorWindow();
+        using var editor = new EditorWindow(ReadArgument(args, "--scene"), ReadArgument(args, "--assets"));
         editor.Run();
+    }
+
+    private static string? ReadArgument(string[] args, string name)
+    {
+        for (int i = 0; i + 1 < args.Length; i++)
+            if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                return args[i + 1];
+        return null;
     }
 }
 
@@ -69,7 +77,8 @@ public sealed class EditorWindow : GameWindow
     private bool showConsole = true;
     private bool showProject = true;
     private string status = "Ready";
-    private readonly string scenePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Assets", "Scenes", "MainScene.json"));
+    private readonly string scenePath;
+    private readonly string? assetsDirectoryOverride;
     private ImGuiController? gui;
     private int shader, vao, vbo, ebo;
     private int sceneFramebuffer, sceneColorTexture, sceneDepthBuffer;
@@ -106,12 +115,19 @@ public sealed class EditorWindow : GameWindow
 
     private string EditorDirectory => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
     private string RepositoryDirectory => Directory.GetParent(EditorDirectory)!.FullName;
-    private string AssetsDirectory => Path.Combine(EditorDirectory, "Assets");
+    private string AssetsDirectory => assetsDirectoryOverride ?? Path.Combine(EditorDirectory, "Assets");
     private string PlayerProjectPath => Path.Combine(RepositoryDirectory, "KEngine.Player", "KEngine.Player.csproj");
     private string BuildDirectory => Path.Combine(RepositoryDirectory, "Build");
 
-    public EditorWindow() : base(GameWindowSettings.Default,
-        new NativeWindowSettings { Title = "KEngine Editor", ClientSize = new Vector2i(1440, 900), APIVersion = new Version(3, 3), Profile = ContextProfile.Core }) { }
+    public EditorWindow(string? requestedScenePath = null, string? requestedAssetsDirectory = null) : base(GameWindowSettings.Default,
+        new NativeWindowSettings { Title = "KEngine Editor", ClientSize = new Vector2i(1440, 900), APIVersion = new Version(3, 3), Profile = ContextProfile.Core })
+    {
+        string defaultScene = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Assets", "Scenes", "MainScene.json");
+        scenePath = Path.GetFullPath(requestedScenePath ?? defaultScene);
+        assetsDirectoryOverride = requestedAssetsDirectory is null
+            ? null
+            : Path.GetFullPath(requestedAssetsDirectory);
+    }
 
     protected override void OnLoad()
     {
