@@ -21,6 +21,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate SHUNT scene reconstruction tool
+        run: python -m py_compile Games/SHUNT/Tools/rebuild_scene.py
 
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
@@ -54,6 +64,9 @@ jobs:
           dotnet publish KEngine.Player/KEngine.Player.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishTrimmed=false --output artifacts/SHUNT-KEngine-Windows-x64
           New-Item -ItemType Directory -Force artifacts/SHUNT-KEngine-Windows-x64/Assets | Out-Null
           Copy-Item -Path Games/SHUNT/Assets/* -Destination artifacts/SHUNT-KEngine-Windows-x64/Assets -Recurse -Force
+          New-Item -ItemType Directory -Force artifacts/SHUNT-KEngine-Windows-x64/UnitySource | Out-Null
+          Copy-Item -Path Games/SHUNT/UnitySource/Assets -Destination artifacts/SHUNT-KEngine-Windows-x64/UnitySource/Assets -Recurse -Force
+          Copy-Item -Path Games/SHUNT/UnitySource/ProjectSettings -Destination artifacts/SHUNT-KEngine-Windows-x64/UnitySource/ProjectSettings -Recurse -Force
           Copy-Item -Path ThirdPartyLicenses/StirlingLabs.Assimp.Net-LICENSE.txt -Destination artifacts/SHUNT-KEngine-Windows-x64/LICENSE-Assimp.txt -Force
 
       - name: Upload SHUNT KEngine game
