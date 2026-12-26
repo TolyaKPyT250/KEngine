@@ -60,7 +60,7 @@ The Player compiles attached scripts when the game starts. Scripts run with the 
 - **Play** starts `KEngine.Player` in a separate window using the saved scene.
 - **Stop** closes the game process.
 - **Build** publishes a Windows x64, framework-dependent player to `Build/KEngine.Player.exe` and copies the current `Assets` folder next to it.
-- The built game requires the .NET 8 Desktop Runtime and OpenGL 3.3 support on the target PC.
+- The built game requires the .NET 8 Runtime and OpenGL 3.3 support on the target PC.
 
 ## Project layout
 
