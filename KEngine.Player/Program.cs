@@ -21,6 +21,7 @@ public sealed class SceneObject
     public NVector3 Rotation { get; set; } = NVector3.Zero;
     public NVector3 Scale { get; set; } = NVector3.One;
     public string ScriptPath { get; set; } = "";
+    public string ModelPath { get; set; } = "";
 }
 
 public sealed class SceneDocument
