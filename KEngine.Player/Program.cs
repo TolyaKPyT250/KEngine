@@ -383,6 +383,14 @@ internal sealed class PlayerGameWindow : GameWindow
     private int viewLocation;
     private int projectionLocation;
     private int colorLocation;
+    private int lightPositionLocation;
+    private int lightDirectionLocation;
+    private int lightColorLocation;
+    private int lightRangeLocation;
+    private int lightInnerCutoffLocation;
+    private int lightOuterCutoffLocation;
+    private int lightIntensityLocation;
+    private int lightEnabledLocation;
     private float elapsedTime;
 
     public PlayerGameWindow(string scenePath, string assetsDirectory)
@@ -519,6 +527,34 @@ internal sealed class PlayerGameWindow : GameWindow
         GL.UseProgram(shader);
         GL.UniformMatrix4(viewLocation, true, ref view);
         GL.UniformMatrix4(projectionLocation, true, ref projection);
+
+        var flashlight = scene.Objects.FirstOrDefault(o => o.Type == "Light" && o.Visible && o.LightEnabled);
+        if (flashlight is not null)
+        {
+            var lightRotation =
+                Matrix4.CreateRotationX(MathHelper.DegreesToRadians(flashlight.Rotation.X)) *
+                Matrix4.CreateRotationY(MathHelper.DegreesToRadians(flashlight.Rotation.Y)) *
+                Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(flashlight.Rotation.Z));
+            var lightDirection = new OVector3(-lightRotation.M31, -lightRotation.M32, -lightRotation.M33);
+            if (lightDirection.LengthSquared < 0.000001f)
+                lightDirection = new OVector3(0f, 0f, -1f);
+            else
+                lightDirection = OVector3.Normalize(lightDirection);
+
+            GL.Uniform3(lightPositionLocation, flashlight.Position.X, flashlight.Position.Y, flashlight.Position.Z);
+            GL.Uniform3(lightDirectionLocation, lightDirection.X, lightDirection.Y, lightDirection.Z);
+            GL.Uniform3(lightColorLocation, flashlight.Color.X, flashlight.Color.Y, flashlight.Color.Z);
+            GL.Uniform1(lightRangeLocation, Math.Max(0.5f, flashlight.LightRange));
+            float outerAngle = Math.Clamp(flashlight.LightAngle, 5f, 85f);
+            GL.Uniform1(lightInnerCutoffLocation, MathF.Cos(MathHelper.DegreesToRadians(outerAngle * 0.75f)));
+            GL.Uniform1(lightOuterCutoffLocation, MathF.Cos(MathHelper.DegreesToRadians(outerAngle)));
+            GL.Uniform1(lightIntensityLocation, Math.Max(0f, flashlight.LightIntensity));
+            GL.Uniform1(lightEnabledLocation, 1);
+        }
+        else
+        {
+            GL.Uniform1(lightEnabledLocation, 0);
+        }
 
         foreach (var obj in scene.Objects)
         {
@@ -782,11 +818,21 @@ internal sealed class PlayerGameWindow : GameWindow
 
     private void CreateShader()
     {
-        const string vs = "#version 330 core\n" +
-            "layout(location=0) in vec3 aPos; uniform mat4 model; uniform mat4 view; uniform mat4 projection; " +
-            "void main(){ gl_Position = vec4(aPos, 1.0) * model * view * projection; }";
-        const string fs = "#version 330 core\n" +
-            "uniform vec4 objectColor; out vec4 FragColor; void main(){ FragColor = objectColor; }";
+        const string vs = "#version 330 core\\n" +
+            "layout(location=0) in vec3 aPos; uniform mat4 model; uniform mat4 view; uniform mat4 projection; out vec3 vWorldPos; " +
+            "void main(){ vec4 worldPos = vec4(aPos, 1.0) * model; vWorldPos = worldPos.xyz; gl_Position = worldPos * view * projection; }";
+        const string fs = "#version 330 core\\n" +
+            "in vec3 vWorldPos; uniform vec4 objectColor; uniform vec3 lightPosition; uniform vec3 lightDirection; " +
+            "uniform vec3 lightColor; uniform float lightRange; uniform float lightInnerCutoff; uniform float lightOuterCutoff; " +
+            "uniform float lightIntensity; uniform int lightEnabled; out vec4 FragColor; " +
+            "void main(){ vec3 base = objectColor.rgb; vec3 result = base * 0.10; " +
+            "if(lightEnabled == 1){ vec3 toLight = lightPosition - vWorldPos; float distanceToLight = length(toLight); " +
+            "vec3 L = normalize(toLight); vec3 N = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos))); " +
+            "float theta = dot(normalize(lightDirection), -L); float cone = smoothstep(lightOuterCutoff, lightInnerCutoff, theta); " +
+            "float attenuation = clamp(1.0 - distanceToLight / lightRange, 0.0, 1.0); " +
+            "float diffuse = max(abs(dot(N, L)), 0.08); " +
+            "result += base * lightColor * lightIntensity * cone * attenuation * attenuation * diffuse; } " +
+            "FragColor = vec4(result, objectColor.a); }";
 
         int vertex = GL.CreateShader(ShaderType.VertexShader);
         GL.ShaderSource(vertex, vs);
@@ -812,6 +858,14 @@ internal sealed class PlayerGameWindow : GameWindow
         viewLocation = GL.GetUniformLocation(shader, "view");
         projectionLocation = GL.GetUniformLocation(shader, "projection");
         colorLocation = GL.GetUniformLocation(shader, "objectColor");
+        lightPositionLocation = GL.GetUniformLocation(shader, "lightPosition");
+        lightDirectionLocation = GL.GetUniformLocation(shader, "lightDirection");
+        lightColorLocation = GL.GetUniformLocation(shader, "lightColor");
+        lightRangeLocation = GL.GetUniformLocation(shader, "lightRange");
+        lightInnerCutoffLocation = GL.GetUniformLocation(shader, "lightInnerCutoff");
+        lightOuterCutoffLocation = GL.GetUniformLocation(shader, "lightOuterCutoff");
+        lightIntensityLocation = GL.GetUniformLocation(shader, "lightIntensity");
+        lightEnabledLocation = GL.GetUniformLocation(shader, "lightEnabled");
     }
 
     private static void CheckShader(int shaderId)
