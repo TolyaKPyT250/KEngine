@@ -333,10 +333,10 @@ internal sealed class PlayerGameWindow : GameWindow
 
     private void CreateShader()
     {
-        const string vs = "#version 330 core\\n" +
+        const string vs = "#version 330 core\n" +
             "layout(location=0) in vec3 aPos; uniform mat4 model; uniform mat4 view; uniform mat4 projection; " +
             "void main(){ gl_Position = vec4(aPos, 1.0) * model * view * projection; }";
-        const string fs = "#version 330 core\\n" +
+        const string fs = "#version 330 core\n" +
             "uniform vec4 objectColor; out vec4 FragColor; void main(){ FragColor = objectColor; }";
 
         int vertex = GL.CreateShader(ShaderType.VertexShader);
