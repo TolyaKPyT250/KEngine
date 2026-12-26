@@ -999,7 +999,8 @@ public sealed class EditorWindow : GameWindow
                 Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(obj.Rotation.Z));
 
             var objectTransform = rotation *
-                Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z);
+                Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z) *
+                GetParentWorldTransform(obj);
 
             bool selected = selectedId == obj.Id;
 
@@ -1156,7 +1157,7 @@ public sealed class EditorWindow : GameWindow
     {
         var selected = scene.Objects.FirstOrDefault(o => o.Id == selectedId);
         if (selected is null) return;
-        cameraTarget = selected.Position;
+        cameraTarget = GetWorldPosition(selected);
         float radius = MathF.Max(0.5f, selected.Scale.Length() * 0.5f);
         distance = Math.Clamp(radius * 3.5f, 2.5f, 250f);
         status = "Focused: " + selected.Name;
@@ -1936,6 +1937,13 @@ public sealed class EditorWindow : GameWindow
         if (parent is not null) local *= GetWorldTransform(parent, resolving);
         resolving.Remove(obj.Id);
         return local;
+    }
+
+    private Matrix4 GetParentWorldTransform(SceneObject obj)
+    {
+        if (obj.ParentId is not Guid parentId) return Matrix4.Identity;
+        var parent = scene.Objects.FirstOrDefault(o => o.Id == parentId);
+        return parent is null ? Matrix4.Identity : GetWorldTransform(parent);
     }
 
     private Vector3 GetWorldPosition(SceneObject obj)
