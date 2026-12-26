@@ -32,6 +32,12 @@ jobs:
       - name: Validate SHUNT scene reconstruction tool
         run: python -m py_compile Games/SHUNT/Tools/rebuild_scene.py
 
+      - name: Rebuild SHUNT source scene manifests
+        shell: pwsh
+        run: |
+          python Games/SHUNT/Tools/rebuild_scene.py --unity-project Games/SHUNT/UnitySource --scene Assets/Scenes/SampleScene.unity
+          python Games/SHUNT/Tools/rebuild_scene.py --unity-project Games/SHUNT/UnitySource --scene Assets/Scenes/MainMenu.unity --output Games/SHUNT/Assets/Scenes/MainMenu.RebuildManifest.json
+
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
         with:
