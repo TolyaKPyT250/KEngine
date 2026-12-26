@@ -310,7 +310,7 @@ public sealed class EditorWindow : GameWindow
         GL.ClearColor(0.105f, 0.115f, 0.135f, 1f);
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         var clearError = GL.GetError();
-        if (clearError != ErrorCode.NoError)
+        if (clearError != OpenTK.Graphics.OpenGL4.ErrorCode.NoError)
             sceneDiagnostic = $"GL ERROR after clear: {clearError}";
 
         var eye = new Vector3(MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), MathF.Cos(pitch) * MathF.Cos(yaw)) * distance;
@@ -369,9 +369,9 @@ public sealed class EditorWindow : GameWindow
         GL.ReadPixels(width / 2, height / 2, 1, 1, PixelFormat.Rgba, PixelType.UnsignedByte, centerPixel);
         var readError = GL.GetError();
         sceneDiagnostic = $"FBO OK {width}x{height} | objects: {instanceCount} | upload: {uploadError} | draw: {drawError} | pixel: ({centerPixel[0]},{centerPixel[1]},{centerPixel[2]},{centerPixel[3]}) | read: {readError}";
-        if (drawError != ErrorCode.NoError)
+        if (drawError != OpenTK.Graphics.OpenGL4.ErrorCode.NoError)
             Log($"OpenGL draw error: {drawError}");
-        if (uploadError != ErrorCode.NoError)
+        if (uploadError != OpenTK.Graphics.OpenGL4.ErrorCode.NoError)
             Log($"OpenGL instance upload error: {uploadError}");
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
         GL.Viewport(0, 0, ClientSize.X, ClientSize.Y);
