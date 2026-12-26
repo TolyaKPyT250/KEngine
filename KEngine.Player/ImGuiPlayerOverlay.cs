@@ -54,11 +54,11 @@ internal sealed class ImGuiPlayerOverlay : IDisposable
     public void Update(GameWindow window, float deltaTime, GameHudData hud)
     {
         var io = ImGui.GetIO();
-        io.DisplaySize = new Vector2(width, height);
+        io.DisplaySize = new NVector2(width, height);
         io.DeltaTime = Math.Max(deltaTime, 1f / 1000f);
 
         var mouse = window.MouseState;
-        io.MousePos = new Vector2(mouse.X, mouse.Y);
+        io.MousePos = new NVector2(mouse.X, mouse.Y);
         io.MouseDown[0] = mouse.IsButtonDown(MouseButton.Left);
         io.MouseDown[1] = mouse.IsButtonDown(MouseButton.Right);
         io.MouseDown[2] = mouse.IsButtonDown(MouseButton.Middle);
@@ -94,9 +94,9 @@ internal sealed class ImGuiPlayerOverlay : IDisposable
         DrawHud(hud);
     }
 
-    private static void DrawHud(GameHudData hud)
+    private void DrawHud(GameHudData hud)
     {
-        ImGui.SetNextWindowPos(new Vector2(16f, 16f), ImGuiCond.Always);
+        ImGui.SetNextWindowPos(new NVector2(16f, 16f), ImGuiCond.Always);
         ImGui.SetNextWindowBgAlpha(0.72f);
         ImGui.Begin("SHUNT", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove |
                               ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoInputs |
@@ -106,24 +106,24 @@ internal sealed class ImGuiPlayerOverlay : IDisposable
         ImGui.TextWrapped(hud.Objective);
         ImGui.Spacing();
         ImGui.Text($"FLASHLIGHT  {hud.FlashlightLabel}");
-        ImGui.ProgressBar(Math.Clamp(hud.BatteryPercent, 0f, 1f), new Vector2(210f, 12f),
+        ImGui.ProgressBar(Math.Clamp(hud.BatteryPercent, 0f, 1f), new NVector2(210f, 12f),
             $"{Math.Clamp(hud.BatteryPercent, 0f, 1f) * 100f:0}%");
         if (!string.IsNullOrWhiteSpace(hud.InventoryText))
             ImGui.TextWrapped(hud.InventoryText);
         if (!string.IsNullOrWhiteSpace(hud.InteractionPrompt))
-            ImGui.TextColored(new Vector4(0.95f, 0.83f, 0.48f, 1f), hud.InteractionPrompt);
+            ImGui.TextColored(new NVector4(0.95f, 0.83f, 0.48f, 1f), hud.InteractionPrompt);
         if (!string.IsNullOrWhiteSpace(hud.Status))
             ImGui.TextWrapped(hud.Status);
         ImGui.End();
 
         if (hud.NoteOpen)
         {
-            ImGui.SetNextWindowPos(new Vector2(width * 0.5f, height * 0.5f), ImGuiCond.Always, new Vector2(0.5f));
-            ImGui.SetNextWindowSize(new Vector2(Math.Min(560f, width - 48f), 300f), ImGuiCond.Always);
+            ImGui.SetNextWindowPos(new NVector2(width * 0.5f, height * 0.5f), ImGuiCond.Always, new NVector2(0.5f));
+            ImGui.SetNextWindowSize(new NVector2(Math.Min(560f, width - 48f), 300f), ImGuiCond.Always);
             ImGui.SetNextWindowBgAlpha(0.94f);
             ImGui.Begin("DOCUMENT", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove |
                                     ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoInputs);
-            ImGui.TextColored(new Vector4(0.72f, 0.85f, 0.91f, 1f), hud.NoteTitle);
+            ImGui.TextColored(new NVector4(0.72f, 0.85f, 0.91f, 1f), hud.NoteTitle);
             ImGui.Separator();
             ImGui.TextWrapped(hud.NoteText);
             ImGui.Spacing();
@@ -133,12 +133,12 @@ internal sealed class ImGuiPlayerOverlay : IDisposable
 
         if (hud.IsPaused)
         {
-            ImGui.SetNextWindowPos(new Vector2(width * 0.5f, height * 0.5f), ImGuiCond.Always, new Vector2(0.5f));
-            ImGui.SetNextWindowSize(new Vector2(300f, 150f), ImGuiCond.Always);
+            ImGui.SetNextWindowPos(new NVector2(width * 0.5f, height * 0.5f), ImGuiCond.Always, new NVector2(0.5f));
+            ImGui.SetNextWindowSize(new NVector2(300f, 150f), ImGuiCond.Always);
             ImGui.SetNextWindowBgAlpha(0.96f);
             ImGui.Begin("PAUSED", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove |
                                   ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoInputs);
-            ImGui.TextColored(new Vector4(0.48f, 0.83f, 0.92f, 1f), "SHUNT");
+            ImGui.TextColored(new NVector4(0.48f, 0.83f, 0.92f, 1f), "SHUNT");
             ImGui.Separator();
             ImGui.Text("PAUSED");
             ImGui.TextDisabled("Press Escape to continue");
