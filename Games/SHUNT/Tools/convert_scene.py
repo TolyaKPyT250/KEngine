@@ -154,6 +154,76 @@ def main() -> int:
         }
         converted.append(item)
 
+    # Expand model-prefab instances that reference FBX assets directly. Unity stores
+    # their instance transform and display name as property overrides in the scene.
+    expanded_fbx = 0
+    for instance in manifest.get("prefabInstances", []):
+        source_path = (instance.get("sourcePath") or "").replace("\\", "/")
+        if not source_path.lower().endswith(".fbx"):
+            continue
+        mods = {m.get("propertyPath", ""): m for m in instance.get("modifications", [])}
+        values = {key: m.get("value", "") for key, m in mods.items()}
+
+        def number(prefix: str, axis: str, default: float) -> float:
+            try:
+                return float(values.get(prefix + "." + axis, default))
+            except (TypeError, ValueError):
+                return default
+
+        local_pos = [number("m_LocalPosition", a, 0.0) for a in "xyz"]
+        local_scale = [number("m_LocalScale", a, 1.0) for a in "xyz"]
+        hint = [number("m_LocalEulerAnglesHint", a, float("nan")) for a in "xyz"]
+        if all(math.isfinite(v) for v in hint):
+            local_rot = hint
+        else:
+            q = tuple(number("m_LocalRotation", a, d) for a, d in zip("xyzw", (0,0,0,1)))
+            local_rot = euler_from_quat(q)
+
+        parent = by_transform.get(int(instance.get("parentTransformFileId", 0)))
+        if parent:
+            pp, pe, ps = world(parent)
+            pq = quat_from_euler(pe)
+            rp = rotate((local_pos[0]*ps[0], local_pos[1]*ps[1], local_pos[2]*ps[2]), pq)
+            final_pos = [pp[i] + rp[i] for i in range(3)]
+            final_rot = euler_from_quat(quat_mul(pq, quat_from_euler(local_rot)))
+            final_scale = [ps[i]*local_scale[i] for i in range(3)]
+        else:
+            final_pos, final_rot, final_scale = local_pos, local_rot, local_scale
+
+        display_name = values.get("m_Name") or Path(source_path).stem
+        model_relative = source_path
+        if model_relative.startswith("Assets/"):
+            model_relative = args.asset_prefix.rstrip("/") + "/" + model_relative[len("Assets/"):]
+        index = len(converted)
+        converted.append({
+            "Id": f"60000000-0000-4000-8000-{index+1:012d}",
+            "Name": display_name,
+            "Type": "Model",
+            "Position": dict(zip(("X","Y","Z"), final_pos)),
+            "Rotation": dict(zip(("X","Y","Z"), final_rot)),
+            "Scale": dict(zip(("X","Y","Z"), final_scale)),
+            "ScriptPath": "",
+            "ModelPath": model_relative,
+            "Tag": "",
+            "Visible": True,
+            "Color": {"X":0.30,"Y":0.34,"Z":0.38,"W":1.0},
+            "InteractionType": "",
+            "InteractionPrompt": "",
+            "InteractionText": "",
+            "DataId": "",
+            "ColliderEnabled": False,
+            "BlocksMovement": False,
+            "IsTrigger": False,
+            "ColliderSize": {"X":0.5,"Y":0.5,"Z":0.5},
+            "ColliderCenter": {"X":0,"Y":0,"Z":0},
+            "FieldOfView": 60.0,
+            "LightEnabled": True,
+            "LightRange": 14.0,
+            "LightAngle": 65.0,
+            "LightIntensity": 1.0,
+        })
+        expanded_fbx += 1
+
     output = {
         "Name": "SHUNT — SampleScene (Unity scene reconstruction)",
         "Objects": converted,
@@ -161,7 +231,8 @@ def main() -> int:
             "Project": manifest.get("sourceProject", "SHUNT"),
             "Scene": manifest.get("sourceScene", "Assets/Scenes/SampleScene.unity"),
             "UnityGameObjects": manifest.get("gameObjectCount", len(objects)),
-            "PrefabInstancesNotExpanded": manifest.get("prefabInstanceCount", 0),
+            "PrefabInstancesNotExpanded": manifest.get("prefabInstanceCount", 0) - expanded_fbx,
+            "FbxPrefabInstancesExpanded": expanded_fbx,
             "UnsupportedUnityComponents": True,
             "ConversionNotes": [
                 "Transforms and direct scene mesh references are converted.",
@@ -176,7 +247,8 @@ def main() -> int:
     print(f"Converted objects: {len(converted)}")
     print(f"Direct FBX mesh references: {sum(bool(o['ModelPath']) for o in converted)}")
     print(f"Unresolved/direct mesh references: {sum(skipped_meshes.values())}")
-    print(f"Prefab instances awaiting expansion: {manifest.get('prefabInstanceCount', 0)}")
+    print(f"FBX prefab instances expanded: {expanded_fbx}")
+    print(f"Prefab instances awaiting expansion: {manifest.get('prefabInstanceCount', 0) - expanded_fbx}")
     return 0
 
 if __name__ == "__main__":
