@@ -66,6 +66,7 @@ public sealed class EditorWindow : GameWindow
     private Process? gameProcess;
     private Process? buildProcess;
     private readonly ConcurrentQueue<string> pendingBuildOutput = new();
+    private readonly ConcurrentQueue<string> pendingGameOutput = new();
     private readonly List<string> log = new() { "KEngine Editor started.", "Create objects from the GameObject menu." };
 
     private string EditorDirectory => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
@@ -111,6 +112,8 @@ public sealed class EditorWindow : GameWindow
 
         while (pendingBuildOutput.TryDequeue(out var line))
             Log("[Build] " + line);
+        while (pendingGameOutput.TryDequeue(out var gameLine))
+            Log("[Game] " + gameLine);
 
         if (buildProcess is { HasExited: true })
         {
@@ -613,7 +616,9 @@ public sealed class EditorWindow : GameWindow
             {
                 WorkingDirectory = RepositoryDirectory,
                 UseShellExecute = false,
-                CreateNoWindow = false
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
             };
             startInfo.ArgumentList.Add("run");
             startInfo.ArgumentList.Add("--project");
@@ -624,8 +629,22 @@ public sealed class EditorWindow : GameWindow
             startInfo.ArgumentList.Add("--assets");
             startInfo.ArgumentList.Add(AssetsDirectory);
 
-            gameProcess = Process.Start(startInfo)
-                ?? throw new InvalidOperationException("Could not start the KEngine Player process.");
+            gameProcess = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+            gameProcess.OutputDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                    pendingGameOutput.Enqueue(e.Data);
+            };
+            gameProcess.ErrorDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                    pendingGameOutput.Enqueue(e.Data);
+            };
+
+            if (!gameProcess.Start())
+                throw new InvalidOperationException("Could not start the KEngine Player process.");
+            gameProcess.BeginOutputReadLine();
+            gameProcess.BeginErrorReadLine();
             playing = true;
             status = "Game started";
             Log(status);
