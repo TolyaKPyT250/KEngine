@@ -1,0 +1,1685 @@
+{
+  "Name": "NEON CIRCUIT",
+  "Objects": [
+    {
+      "Id": "00000000-0000-4000-8000-000000000001",
+      "Name": "Main Camera",
+      "Type": "Camera",
+      "Position": {
+        "X": 0,
+        "Y": 13,
+        "Z": 12
+      },
+      "Rotation": {
+        "X": -47,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Camera",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.8,
+        "Z": 0.95,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000002",
+      "Name": "Directional Light",
+      "Type": "Light",
+      "Position": {
+        "X": 0,
+        "Y": 8,
+        "Z": 2
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Light",
+      "Visible": true,
+      "Color": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000003",
+      "Name": "Arena Floor",
+      "Type": "Cube",
+      "Position": {
+        "X": 0,
+        "Y": -0.18,
+        "Z": 0
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 11,
+        "Y": 0.35,
+        "Z": 9
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Floor",
+      "Visible": true,
+      "Color": {
+        "X": 0.055,
+        "Y": 0.075,
+        "Z": 0.12,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000004",
+      "Name": "Player",
+      "Type": "Cube",
+      "Position": {
+        "X": -4,
+        "Y": 0.48,
+        "Z": -3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.58,
+        "Y": 0.78,
+        "Z": 0.58
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Player",
+      "Visible": true,
+      "Color": {
+        "X": 0.12,
+        "Y": 0.82,
+        "Z": 1,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000005",
+      "Name": "Exit Gate",
+      "Type": "Cube",
+      "Position": {
+        "X": 4,
+        "Y": 0.65,
+        "Z": -3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.72,
+        "Y": 1.1,
+        "Z": 0.72
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Exit",
+      "Visible": true,
+      "Color": {
+        "X": 0.12,
+        "Y": 0.95,
+        "Z": 0.35,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000006",
+      "Name": "Patrol Drone",
+      "Type": "Cube",
+      "Position": {
+        "X": 0,
+        "Y": 0.58,
+        "Z": 2
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.68,
+        "Y": 0.68,
+        "Z": 0.68
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Drone",
+      "Visible": true,
+      "Color": {
+        "X": 1,
+        "Y": 0.16,
+        "Z": 0.22,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000007",
+      "Name": "Energy Core 1",
+      "Type": "Cube",
+      "Position": {
+        "X": -3,
+        "Y": 0.68,
+        "Z": -3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.38,
+        "Y": 0.38,
+        "Z": 0.38
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Core",
+      "Visible": true,
+      "Color": {
+        "X": 1,
+        "Y": 0.78,
+        "Z": 0.12,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000008",
+      "Name": "Energy Core 2",
+      "Type": "Cube",
+      "Position": {
+        "X": 0,
+        "Y": 0.68,
+        "Z": -3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.38,
+        "Y": 0.38,
+        "Z": 0.38
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Core",
+      "Visible": true,
+      "Color": {
+        "X": 1,
+        "Y": 0.78,
+        "Z": 0.12,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000009",
+      "Name": "Energy Core 3",
+      "Type": "Cube",
+      "Position": {
+        "X": 4,
+        "Y": 0.68,
+        "Z": 0
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.38,
+        "Y": 0.38,
+        "Z": 0.38
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Core",
+      "Visible": true,
+      "Color": {
+        "X": 1,
+        "Y": 0.78,
+        "Z": 0.12,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000000a",
+      "Name": "Energy Core 4",
+      "Type": "Cube",
+      "Position": {
+        "X": -4,
+        "Y": 0.68,
+        "Z": 3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.38,
+        "Y": 0.38,
+        "Z": 0.38
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Core",
+      "Visible": true,
+      "Color": {
+        "X": 1,
+        "Y": 0.78,
+        "Z": 0.12,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000000b",
+      "Name": "Energy Core 5",
+      "Type": "Cube",
+      "Position": {
+        "X": 0,
+        "Y": 0.68,
+        "Z": 3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.38,
+        "Y": 0.38,
+        "Z": 0.38
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Core",
+      "Visible": true,
+      "Color": {
+        "X": 1,
+        "Y": 0.78,
+        "Z": 0.12,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000000c",
+      "Name": "North Wall 1",
+      "Type": "Cube",
+      "Position": {
+        "X": -5,
+        "Y": 0.5,
+        "Z": -4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000000d",
+      "Name": "South Wall 2",
+      "Type": "Cube",
+      "Position": {
+        "X": 5,
+        "Y": 0.5,
+        "Z": -4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000000e",
+      "Name": "North Wall 3",
+      "Type": "Cube",
+      "Position": {
+        "X": -5,
+        "Y": 0.5,
+        "Z": -3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000000f",
+      "Name": "South Wall 4",
+      "Type": "Cube",
+      "Position": {
+        "X": 5,
+        "Y": 0.5,
+        "Z": -3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000010",
+      "Name": "North Wall 5",
+      "Type": "Cube",
+      "Position": {
+        "X": -5,
+        "Y": 0.5,
+        "Z": -2
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000011",
+      "Name": "South Wall 6",
+      "Type": "Cube",
+      "Position": {
+        "X": 5,
+        "Y": 0.5,
+        "Z": -2
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000012",
+      "Name": "North Wall 7",
+      "Type": "Cube",
+      "Position": {
+        "X": -5,
+        "Y": 0.5,
+        "Z": -1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000013",
+      "Name": "South Wall 8",
+      "Type": "Cube",
+      "Position": {
+        "X": 5,
+        "Y": 0.5,
+        "Z": -1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000014",
+      "Name": "North Wall 9",
+      "Type": "Cube",
+      "Position": {
+        "X": -5,
+        "Y": 0.5,
+        "Z": 0
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000015",
+      "Name": "South Wall 10",
+      "Type": "Cube",
+      "Position": {
+        "X": 5,
+        "Y": 0.5,
+        "Z": 0
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000016",
+      "Name": "North Wall 11",
+      "Type": "Cube",
+      "Position": {
+        "X": -5,
+        "Y": 0.5,
+        "Z": 1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000017",
+      "Name": "South Wall 12",
+      "Type": "Cube",
+      "Position": {
+        "X": 5,
+        "Y": 0.5,
+        "Z": 1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000018",
+      "Name": "North Wall 13",
+      "Type": "Cube",
+      "Position": {
+        "X": -5,
+        "Y": 0.5,
+        "Z": 2
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000019",
+      "Name": "South Wall 14",
+      "Type": "Cube",
+      "Position": {
+        "X": 5,
+        "Y": 0.5,
+        "Z": 2
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000001a",
+      "Name": "North Wall 15",
+      "Type": "Cube",
+      "Position": {
+        "X": -5,
+        "Y": 0.5,
+        "Z": 3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000001b",
+      "Name": "South Wall 16",
+      "Type": "Cube",
+      "Position": {
+        "X": 5,
+        "Y": 0.5,
+        "Z": 3
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000001c",
+      "Name": "North Wall 17",
+      "Type": "Cube",
+      "Position": {
+        "X": -5,
+        "Y": 0.5,
+        "Z": 4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000001d",
+      "Name": "South Wall 18",
+      "Type": "Cube",
+      "Position": {
+        "X": 5,
+        "Y": 0.5,
+        "Z": 4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000001e",
+      "Name": "West Wall 19",
+      "Type": "Cube",
+      "Position": {
+        "X": -4,
+        "Y": 0.5,
+        "Z": -4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000001f",
+      "Name": "East Wall 20",
+      "Type": "Cube",
+      "Position": {
+        "X": -4,
+        "Y": 0.5,
+        "Z": 4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000020",
+      "Name": "West Wall 21",
+      "Type": "Cube",
+      "Position": {
+        "X": -3,
+        "Y": 0.5,
+        "Z": -4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000021",
+      "Name": "East Wall 22",
+      "Type": "Cube",
+      "Position": {
+        "X": -3,
+        "Y": 0.5,
+        "Z": 4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000022",
+      "Name": "West Wall 23",
+      "Type": "Cube",
+      "Position": {
+        "X": -2,
+        "Y": 0.5,
+        "Z": -4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000023",
+      "Name": "East Wall 24",
+      "Type": "Cube",
+      "Position": {
+        "X": -2,
+        "Y": 0.5,
+        "Z": 4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000024",
+      "Name": "West Wall 25",
+      "Type": "Cube",
+      "Position": {
+        "X": -1,
+        "Y": 0.5,
+        "Z": -4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000025",
+      "Name": "East Wall 26",
+      "Type": "Cube",
+      "Position": {
+        "X": -1,
+        "Y": 0.5,
+        "Z": 4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000026",
+      "Name": "West Wall 27",
+      "Type": "Cube",
+      "Position": {
+        "X": 0,
+        "Y": 0.5,
+        "Z": -4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000027",
+      "Name": "East Wall 28",
+      "Type": "Cube",
+      "Position": {
+        "X": 0,
+        "Y": 0.5,
+        "Z": 4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000028",
+      "Name": "West Wall 29",
+      "Type": "Cube",
+      "Position": {
+        "X": 1,
+        "Y": 0.5,
+        "Z": -4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000029",
+      "Name": "East Wall 30",
+      "Type": "Cube",
+      "Position": {
+        "X": 1,
+        "Y": 0.5,
+        "Z": 4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000002a",
+      "Name": "West Wall 31",
+      "Type": "Cube",
+      "Position": {
+        "X": 2,
+        "Y": 0.5,
+        "Z": -4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000002b",
+      "Name": "East Wall 32",
+      "Type": "Cube",
+      "Position": {
+        "X": 2,
+        "Y": 0.5,
+        "Z": 4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000002c",
+      "Name": "West Wall 33",
+      "Type": "Cube",
+      "Position": {
+        "X": 3,
+        "Y": 0.5,
+        "Z": -4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000002d",
+      "Name": "East Wall 34",
+      "Type": "Cube",
+      "Position": {
+        "X": 3,
+        "Y": 0.5,
+        "Z": 4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000002e",
+      "Name": "West Wall 35",
+      "Type": "Cube",
+      "Position": {
+        "X": 4,
+        "Y": 0.5,
+        "Z": -4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-00000000002f",
+      "Name": "East Wall 36",
+      "Type": "Cube",
+      "Position": {
+        "X": 4,
+        "Y": 0.5,
+        "Z": 4
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.16,
+        "Y": 0.22,
+        "Z": 0.34,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000030",
+      "Name": "Barrier 37",
+      "Type": "Cube",
+      "Position": {
+        "X": -2,
+        "Y": 0.5,
+        "Z": -1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.94,
+        "Y": 1,
+        "Z": 0.94
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.3,
+        "Z": 0.48,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000031",
+      "Name": "Barrier 38",
+      "Type": "Cube",
+      "Position": {
+        "X": -2,
+        "Y": 0.5,
+        "Z": 0
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.94,
+        "Y": 1,
+        "Z": 0.94
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.3,
+        "Z": 0.48,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000032",
+      "Name": "Barrier 39",
+      "Type": "Cube",
+      "Position": {
+        "X": -2,
+        "Y": 0.5,
+        "Z": 1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.94,
+        "Y": 1,
+        "Z": 0.94
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.3,
+        "Z": 0.48,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000033",
+      "Name": "Barrier 40",
+      "Type": "Cube",
+      "Position": {
+        "X": 1,
+        "Y": 0.5,
+        "Z": -2
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.94,
+        "Y": 1,
+        "Z": 0.94
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.3,
+        "Z": 0.48,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000034",
+      "Name": "Barrier 41",
+      "Type": "Cube",
+      "Position": {
+        "X": 1,
+        "Y": 0.5,
+        "Z": -1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.94,
+        "Y": 1,
+        "Z": 0.94
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.3,
+        "Z": 0.48,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000035",
+      "Name": "Barrier 42",
+      "Type": "Cube",
+      "Position": {
+        "X": 2,
+        "Y": 0.5,
+        "Z": 1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.94,
+        "Y": 1,
+        "Z": 0.94
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.3,
+        "Z": 0.48,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000036",
+      "Name": "Barrier 43",
+      "Type": "Cube",
+      "Position": {
+        "X": 2,
+        "Y": 0.5,
+        "Z": 2
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.94,
+        "Y": 1,
+        "Z": 0.94
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.3,
+        "Z": 0.48,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000037",
+      "Name": "Barrier 44",
+      "Type": "Cube",
+      "Position": {
+        "X": -1,
+        "Y": 0.5,
+        "Z": 1
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 0.94,
+        "Y": 1,
+        "Z": 0.94
+      },
+      "ScriptPath": "",
+      "ModelPath": "",
+      "Tag": "Wall",
+      "Visible": true,
+      "Color": {
+        "X": 0.2,
+        "Y": 0.3,
+        "Z": 0.48,
+        "W": 1
+      }
+    },
+    {
+      "Id": "00000000-0000-4000-8000-000000000038",
+      "Name": "Game Manager",
+      "Type": "Empty",
+      "Position": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Rotation": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Scale": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1
+      },
+      "ScriptPath": "Scripts/NeonCircuitGame.cs",
+      "ModelPath": "",
+      "Tag": "GameManager",
+      "Visible": false,
+      "Color": {
+        "X": 1,
+        "Y": 1,
+        "Z": 1,
+        "W": 1
+      }
+    }
+  ]
+}
