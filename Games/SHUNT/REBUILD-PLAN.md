@@ -14,6 +14,20 @@ py Games/SHUNT/Tools/rebuild_scene.py `
   --scene "Assets/Scenes/SampleScene.unity"
 ```
 
+Оригинальный Unity-проект подключён в репозиторий как git submodule по пути `Games/SHUNT/UnitySource`. Клонировать KEngine для работы с ним нужно с подмодулями:
+
+```powershell
+git clone --recurse-submodules https://github.com/TolyaKPyT250/KEngine.git
+```
+
+Если KEngine уже клонирован без подмодулей:
+
+```powershell
+git submodule update --init --recursive
+```
+
+После этого оригинальный проект доступен по пути `Games/SHUNT/UnitySource`.
+
 По умолчанию результат записывается в:
 
 ```
