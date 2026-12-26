@@ -172,8 +172,61 @@ internal sealed class PlayerGameWindow : GameWindow
         GL.Viewport(0, 0, ClientSize.X, ClientSize.Y);
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
 
-        var eye = new OVector3(4.5f, 3.2f, 6f);
-        var view = Matrix4.LookAt(eye, OVector3.Zero, OVector3.UnitY);
+        // Use the scene's Main Camera transform for both Play and published builds.
+        var mainCamera = scene.Objects.FirstOrDefault(o =>
+            o.Type == "Camera" &&
+            string.Equals(o.Name, "Main Camera", StringComparison.OrdinalIgnoreCase))
+            ?? scene.Objects.FirstOrDefault(o => o.Type == "Camera");
+
+        OVector3 eye;
+        OVector3 forward;
+        OVector3 up;
+        if (mainCamera is not null)
+        {
+            eye = new OVector3(
+                mainCamera.Position.X,
+                mainCamera.Position.Y,
+                mainCamera.Position.Z);
+
+            // Match the editor's object transform convention: X, then Y, then Z Euler rotation.
+            var cameraRotation =
+                Matrix4.CreateRotationX(MathHelper.DegreesToRadians(mainCamera.Rotation.X)) *
+                Matrix4.CreateRotationY(MathHelper.DegreesToRadians(mainCamera.Rotation.Y)) *
+                Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(mainCamera.Rotation.Z));
+
+            // The camera looks along its local -Z axis; local +Y is its up direction.
+            forward = new OVector3(
+                -cameraRotation.M31,
+                -cameraRotation.M32,
+                -cameraRotation.M33);
+            up = new OVector3(
+                cameraRotation.M21,
+                cameraRotation.M22,
+                cameraRotation.M23);
+
+            if (forward.LengthSquared < 0.000001f)
+                forward = new OVector3(0f, 0f, -1f);
+            else
+                forward = OVector3.Normalize(forward);
+
+            if (up.LengthSquared < 0.000001f)
+                up = OVector3.UnitY;
+            else
+                up = OVector3.Normalize(up);
+
+            Console.WriteLine(
+                $"Using {mainCamera.Name}: position={mainCamera.Position}, rotation={mainCamera.Rotation}");
+        }
+        else
+        {
+            // Fallback only for scenes that do not contain a Camera object.
+            eye = new OVector3(4.5f, 3.2f, 6f);
+            forward = OVector3.Normalize(-eye);
+            up = OVector3.UnitY;
+            Console.WriteLine("No Camera object found; using the default fallback camera.");
+        }
+
+        var view = Matrix4.LookAt(eye, eye + forward, up);
         var projection = Matrix4.CreatePerspectiveFieldOfView(
             MathHelper.DegreesToRadians(60f),
             Math.Max(1f, (float)ClientSize.X / ClientSize.Y),
