@@ -50,6 +50,8 @@ public sealed class EditorWindow : GameWindow
     private int shader, vao, vbo, ebo, instanceVbo;
     private int sceneFramebuffer, sceneColorTexture, sceneDepthBuffer;
     private int sceneTextureWidth, sceneTextureHeight;
+    private byte[] diagnosticPixels = Array.Empty<byte>();
+    private bool sceneCoverageMeasured;
     private string sceneDiagnostic = "Scene renderer not initialized";
     private int viewLocation, projectionLocation;
     private float[] instanceData = Array.Empty<float>();
@@ -271,6 +273,8 @@ public sealed class EditorWindow : GameWindow
 
         sceneTextureWidth = width;
         sceneTextureHeight = height;
+        diagnosticPixels = new byte[checked(width * height * 4)];
+        sceneCoverageMeasured = false;
         sceneFramebuffer = GL.GenFramebuffer();
         sceneColorTexture = GL.GenTexture();
         sceneDepthBuffer = GL.GenRenderbuffer();
@@ -366,37 +370,39 @@ public sealed class EditorWindow : GameWindow
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, sceneFramebuffer);
         GL.ReadBuffer(ReadBufferMode.ColorAttachment0);
 
-        // Read the whole target, not just its center: this tells us whether any
-        // fragments from the cube reached the color attachment.
-        byte[] pixels = new byte[checked(width * height * 4)];
-        GL.ReadPixels(0, 0, width, height, PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
-        var readError = GL.GetError();
-
-        const int clearR = 27, clearG = 29, clearB = 34;
-        int changedPixels = 0;
-        int minX = width, minY = height, maxX = -1, maxY = -1;
-        for (int y = 0; y < height; y++)
+        if (!sceneCoverageMeasured)
         {
-            for (int x = 0; x < width; x++)
-            {
-                int p = (y * width + x) * 4;
-                bool differsFromClear =
-                    Math.Abs(pixels[p] - clearR) > 3 ||
-                    Math.Abs(pixels[p + 1] - clearG) > 3 ||
-                    Math.Abs(pixels[p + 2] - clearB) > 3;
-                if (!differsFromClear) continue;
-                changedPixels++;
-                minX = Math.Min(minX, x); minY = Math.Min(minY, y);
-                maxX = Math.Max(maxX, x); maxY = Math.Max(maxY, y);
-            }
-        }
+            // Read the whole target once per framebuffer size, not every frame.
+            GL.ReadPixels(0, 0, width, height, PixelFormat.Rgba, PixelType.UnsignedByte, diagnosticPixels);
+            var readError = GL.GetError();
 
-        int a0 = GL.GetAttribLocation(shader, "aPos");
-        int a1 = GL.GetAttribLocation(shader, "iPosition");
-        int a2 = GL.GetAttribLocation(shader, "iRotation");
-        int a3 = GL.GetAttribLocation(shader, "iScale");
-        int a4 = GL.GetAttribLocation(shader, "iColor");
-        sceneDiagnostic = $"FBO OK {width}x{height} | objects: {instanceCount} | pixels: {changedPixels} | bounds: [{minX},{minY}]-[{maxX},{maxY}] | attrs: {a0},{a1},{a2},{a3},{a4} | upload: {uploadError} | draw: {drawError} | read: {readError}";
+            const int clearR = 27, clearG = 29, clearB = 34;
+            int changedPixels = 0;
+            int minX = width, minY = height, maxX = -1, maxY = -1;
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int p = (y * width + x) * 4;
+                    bool differsFromClear =
+                        Math.Abs(diagnosticPixels[p] - clearR) > 3 ||
+                        Math.Abs(diagnosticPixels[p + 1] - clearG) > 3 ||
+                        Math.Abs(diagnosticPixels[p + 2] - clearB) > 3;
+                    if (!differsFromClear) continue;
+                    changedPixels++;
+                    minX = Math.Min(minX, x); minY = Math.Min(minY, y);
+                    maxX = Math.Max(maxX, x); maxY = Math.Max(maxY, y);
+                }
+            }
+
+            int a0 = GL.GetAttribLocation(shader, "aPos");
+            int a1 = GL.GetAttribLocation(shader, "iPosition");
+            int a2 = GL.GetAttribLocation(shader, "iRotation");
+            int a3 = GL.GetAttribLocation(shader, "iScale");
+            int a4 = GL.GetAttribLocation(shader, "iColor");
+            sceneDiagnostic = $"FBO OK {width}x{height} | objects: {instanceCount} | pixels: {changedPixels} | bounds: [{minX},{minY}]-[{maxX},{maxY}] | attrs: {a0},{a1},{a2},{a3},{a4} | upload: {uploadError} | draw: {drawError} | read: {readError}";
+            sceneCoverageMeasured = true;
+        }
         if (drawError != OpenTK.Graphics.OpenGL4.ErrorCode.NoError)
             Log($"OpenGL draw error: {drawError}");
         if (uploadError != OpenTK.Graphics.OpenGL4.ErrorCode.NoError)
