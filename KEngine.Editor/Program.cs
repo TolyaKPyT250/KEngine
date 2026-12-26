@@ -770,7 +770,7 @@ public sealed class EditorWindow : GameWindow
         var selected = scene.Objects.FirstOrDefault(o => o.Id == selectedId);
         if (selected is null) return;
         cameraTarget = selected.Position;
-        float radius = MathF.Max(0.5f, selected.Scale.Length * 0.5f);
+        float radius = MathF.Max(0.5f, selected.Scale.Length() * 0.5f);
         distance = Math.Clamp(radius * 3.5f, 2.5f, 250f);
         status = "Focused: " + selected.Name;
     }
@@ -795,7 +795,7 @@ public sealed class EditorWindow : GameWindow
             max = Vector3.Max(max, obj.Position + extent);
         }
         cameraTarget = (min + max) * 0.5f;
-        float radius = MathF.Max(1f, (max - min).Length * 0.5f);
+        float radius = MathF.Max(1f, (max - min).Length() * 0.5f);
         distance = Math.Clamp(radius * 1.8f, 4f, 450f);
         yaw = -0.65f;
         pitch = 0.35f;
