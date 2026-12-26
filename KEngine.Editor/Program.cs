@@ -116,6 +116,10 @@ public sealed class EditorWindow : GameWindow
     private Vector3 gizmoStartScale;
     private Vector2 gizmoStartMouse;
     private float gizmoPixelsPerUnit;
+    private bool snapEnabled = true;
+    private float moveSnap = 0.5f;
+    private float rotateSnap = 15f;
+    private float scaleSnap = 0.1f;
     private bool scriptCreatePopupOpen;
     private Guid? scriptCreateTargetId;
     private string scriptNameInput = "NewBehaviour";
@@ -437,6 +441,8 @@ public sealed class EditorWindow : GameWindow
         ImGui.SameLine();
         if (ImGui.Button("Scale")) transformTool = "Scale";
         ImGui.SameLine();
+        ImGui.Checkbox("Snap", ref snapEnabled);
+        ImGui.SameLine();
         if (ImGui.Button("Frame All")) FrameAllObjects();
         ImGui.SameLine();
         ImGui.TextDisabled("|  " + (playing ? "PLAYING" : "EDITING") + "  |  " + scene.Name);
@@ -544,6 +550,33 @@ public sealed class EditorWindow : GameWindow
                 ImGui.TextDisabled("Model files are read from Assets/Models.");
             }
             ImGui.Separator();
+            if (selected.Type == "Light")
+            {
+                ImGui.Text("Light");
+                bool lightEnabled = selected.LightEnabled;
+                if (ImGui.Checkbox("Light Enabled", ref lightEnabled)) selected.LightEnabled = lightEnabled;
+                var lightRange = selected.LightRange;
+                if (ImGui.DragFloat("Range", ref lightRange, 0.1f, 0.1f, 500f)) selected.LightRange = lightRange;
+                var lightAngle = selected.LightAngle;
+                if (ImGui.DragFloat("Spot Angle", ref lightAngle, 0.5f, 1f, 179f)) selected.LightAngle = lightAngle;
+                var lightIntensity = selected.LightIntensity;
+                if (ImGui.DragFloat("Intensity", ref lightIntensity, 0.05f, 0f, 20f)) selected.LightIntensity = lightIntensity;
+            }
+            ImGui.Text("Collider");
+            bool colliderEnabled = selected.ColliderEnabled;
+            if (ImGui.Checkbox("Collider Enabled", ref colliderEnabled)) selected.ColliderEnabled = colliderEnabled;
+            if (selected.ColliderEnabled)
+            {
+                bool trigger = selected.IsTrigger;
+                if (ImGui.Checkbox("Is Trigger", ref trigger)) selected.IsTrigger = trigger;
+                bool blocksMovement = selected.BlocksMovement;
+                if (ImGui.Checkbox("Blocks Movement", ref blocksMovement)) selected.BlocksMovement = blocksMovement;
+                var colliderSize = selected.ColliderSize;
+                if (ImGui.DragFloat3("Collider Size", ref colliderSize, 0.05f, 0f, 0f, "%.2f")) selected.ColliderSize = colliderSize;
+                var colliderCenter = selected.ColliderCenter;
+                if (ImGui.DragFloat3("Collider Center", ref colliderCenter, 0.05f, 0f, 0f, "%.2f")) selected.ColliderCenter = colliderCenter;
+            }
+            ImGui.Separator();
             ImGui.Text("Components");
             ImGui.TextDisabled("Transform (built-in)");
             if (selected.Type is "Cube" or "Sphere" or "Plane" || !string.IsNullOrWhiteSpace(selected.ModelPath))
@@ -642,7 +675,24 @@ public sealed class EditorWindow : GameWindow
                 ImGui.TextDisabled("Supported formats: OBJ and FBX");
                 ImGui.TreePop();
             }
-            if (ImGui.TreeNode("Materials")) { ImGui.TextDisabled("Material assets coming next."); ImGui.TreePop(); }
+            if (ImGui.TreeNode("Textures"))
+            {
+                string[] textureExtensions = { ".png", ".jpg", ".jpeg", ".tga", ".bmp" };
+                if (Directory.Exists(AssetsDirectory))
+                {
+                    foreach (string textureFile in Directory.GetFiles(AssetsDirectory, "*", SearchOption.AllDirectories)
+                                 .Where(file => textureExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+                                 .OrderBy(file => file, StringComparer.OrdinalIgnoreCase).Take(250))
+                        ImGui.BulletText(Path.GetRelativePath(AssetsDirectory, textureFile).Replace('\\', '/'));
+                }
+                ImGui.TreePop();
+            }
+            if (ImGui.TreeNode("Materials"))
+            {
+                ImGui.TextDisabled("Materials are currently read from imported model files.");
+                ImGui.TextDisabled("Standalone material editing is not implemented yet.");
+                ImGui.TreePop();
+            }
             ImGui.End();
         }
         if (showConsole)
@@ -777,16 +827,29 @@ public sealed class EditorWindow : GameWindow
                     Vector2 direction = projected / length;
                     float pixels = Vector2.Dot(mouse - gizmoStartMouse, direction);
                     if (transformTool == "Move")
-                        selected.Position = gizmoStartPosition + gizmoAxis * (pixels / gizmoPixelsPerUnit);
+                    {
+                        Vector3 value = gizmoStartPosition + gizmoAxis * (pixels / gizmoPixelsPerUnit);
+                        selected.Position = snapEnabled
+                            ? new Vector3(Snap(value.X, moveSnap), Snap(value.Y, moveSnap), Snap(value.Z, moveSnap))
+                            : value;
+                    }
                     else if (transformTool == "Rotate")
-                        selected.Rotation = gizmoStartRotation + gizmoAxis * (pixels * 0.65f);
+                    {
+                        Vector3 value = gizmoStartRotation + gizmoAxis * (pixels * 0.65f);
+                        selected.Rotation = snapEnabled
+                            ? new Vector3(Snap(value.X, rotateSnap), Snap(value.Y, rotateSnap), Snap(value.Z, rotateSnap))
+                            : value;
+                    }
                     else
                     {
                         float factor = Math.Max(0.01f, 1f + pixels / 100f);
-                        selected.Scale = new Vector3(
+                        Vector3 value = new(
                             gizmoAxis.X != 0 ? Math.Max(0.01f, gizmoStartScale.X * factor) : gizmoStartScale.X,
                             gizmoAxis.Y != 0 ? Math.Max(0.01f, gizmoStartScale.Y * factor) : gizmoStartScale.Y,
                             gizmoAxis.Z != 0 ? Math.Max(0.01f, gizmoStartScale.Z * factor) : gizmoStartScale.Z);
+                        selected.Scale = snapEnabled
+                            ? new Vector3(Snap(value.X, scaleSnap), Snap(value.Y, scaleSnap), Snap(value.Z, scaleSnap))
+                            : value;
                     }
                 }
             }
@@ -795,6 +858,9 @@ public sealed class EditorWindow : GameWindow
         if (ImGui.IsMouseReleased(ImGuiMouseButton.Left))
             gizmoDragging = false;
     }
+
+    private static float Snap(float value, float step) =>
+        step <= 0f ? value : MathF.Round(value / step) * step;
 
     private void EnsureSceneFramebuffer(int width, int height)
     {
