@@ -106,6 +106,14 @@ public sealed class EditorWindow : GameWindow
     private bool sceneViewHovered;
     private bool cursorCaptured;
     private bool blockFlyCaptureUntilRelease;
+    private Vector2 sceneImageMin;
+    private Vector2 sceneImageSize;
+    private string transformTool = "Move";
+    private bool gizmoDragging;
+    private Vector3 gizmoAxis;
+    private Vector3 gizmoStartPosition;
+    private Vector2 gizmoStartMouse;
+    private float gizmoPixelsPerUnit;
     private bool scriptCreatePopupOpen;
     private Guid? scriptCreateTargetId;
     private string scriptNameInput = "NewBehaviour";
@@ -410,6 +418,12 @@ public sealed class EditorWindow : GameWindow
         ImGui.SameLine();
         if (ImGui.Button("Build")) StartBuild();
         ImGui.SameLine();
+        if (ImGui.Button("Move")) transformTool = "Move";
+        ImGui.SameLine();
+        if (ImGui.Button("Rotate")) transformTool = "Rotate";
+        ImGui.SameLine();
+        if (ImGui.Button("Scale")) transformTool = "Scale";
+        ImGui.SameLine();
         if (ImGui.Button("Frame All")) FrameAllObjects();
         ImGui.SameLine();
         ImGui.TextDisabled("|  " + (playing ? "PLAYING" : "EDITING") + "  |  " + scene.Name);
@@ -556,7 +570,7 @@ public sealed class EditorWindow : GameWindow
         ImGui.SetNextWindowSize(new Vector2(workSize.X - leftWidth - rightWidth, workSize.Y - bottomHeight - toolbarHeight), ImGuiCond.FirstUseEver);
         ImGui.Begin("Scene View");
         sceneViewHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
-        ImGui.TextDisabled("MMB: orbit   |   RMB + WASD: fly (cursor captured)   |   Q/E: down/up   |   Shift: faster   |   F: focus selected   |   Home: reset");
+        ImGui.TextDisabled("MMB: orbit | RMB + WASD: fly | Scroll: zoom | F: focus | Home: frame all | Drag gizmo axes to edit");
         ImGui.TextDisabled(sceneDiagnostic);
         var sceneSize = ImGui.GetContentRegionAvail();
         int renderWidth = Math.Max(1, (int)sceneSize.X);
@@ -578,7 +592,10 @@ public sealed class EditorWindow : GameWindow
                 GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
                 GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
             }
+            sceneImageMin = ImGui.GetCursorScreenPos();
+            sceneImageSize = sceneSize;
             ImGui.Image((IntPtr)sceneColorTexture, sceneSize, new Vector2(0, 1), new Vector2(1, 0));
+            DrawViewportGizmo();
         }
         ImGui.End();
 
@@ -632,6 +649,136 @@ public sealed class EditorWindow : GameWindow
         DrawCreateScriptPopup();
         DrawModelImportPopup();
         DrawScriptEditorWindow();
+    }
+
+    private void DrawViewportGizmo()
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var imageMax = sceneImageMin + sceneImageSize;
+        var mouse = ImGui.GetIO().MousePos;
+        bool insideImage = mouse.X >= sceneImageMin.X && mouse.X <= imageMax.X &&
+                           mouse.Y >= sceneImageMin.Y && mouse.Y <= imageMax.Y;
+        var selected = scene.Objects.FirstOrDefault(o => o.Id == selectedId);
+
+        Vector3 outward = new(
+            MathF.Cos(pitch) * MathF.Sin(yaw),
+            MathF.Sin(pitch),
+            MathF.Cos(pitch) * MathF.Cos(yaw));
+        Vector3 eye = cameraTarget + outward * distance;
+        Vector3 forward = Vector3.Normalize(cameraTarget - eye);
+        Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+        Vector3 up = Vector3.Normalize(Vector3.Cross(right, forward));
+        float focal = sceneImageSize.Y / (2f * MathF.Tan(MathHelper.DegreesToRadians(30f)));
+
+        bool Project(Vector3 world, out Vector2 screen, out float depth)
+        {
+            Vector3 relative = world - eye;
+            depth = Vector3.Dot(relative, forward);
+            if (depth <= 0.05f)
+            {
+                screen = Vector2.Zero;
+                return false;
+            }
+            screen = sceneImageMin + sceneImageSize * 0.5f +
+                     new Vector2(Vector3.Dot(relative, right) * focal / depth,
+                                 -Vector3.Dot(relative, up) * focal / depth);
+            return true;
+        }
+
+        if (selected is not null && selected.Visible && Project(selected.Position, out var center, out float depth))
+        {
+            float axisLength = Math.Clamp(focal / depth * 1.15f, 28f, 110f);
+            var axes = new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ };
+            var colors = new uint[]
+            {
+                ImGui.ColorConvertFloat4ToU32(new Vector4(0.95f, 0.25f, 0.22f, 1f)),
+                ImGui.ColorConvertFloat4ToU32(new Vector4(0.25f, 0.9f, 0.35f, 1f)),
+                ImGui.ColorConvertFloat4ToU32(new Vector4(0.25f, 0.55f, 1f, 1f))
+            };
+
+            for (int i = 0; i < axes.Length; i++)
+            {
+                Vector3 axis = axes[i];
+                Vector2 projected = new(Vector3.Dot(axis, right), -Vector3.Dot(axis, up));
+                float projectedLength = projected.Length();
+                if (projectedLength < 0.08f) continue;
+                Vector2 direction = projected / projectedLength;
+                Vector2 end = center + direction * axisLength;
+                draw.AddLine(center, end, colors[i], 4f);
+                draw.AddCircleFilled(end, 5f, colors[i]);
+            }
+            draw.AddCircle(center, 7f, ImGui.GetColorU32(ImGuiCol.Text), 16, 1.5f);
+
+            if (insideImage && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            {
+                bool hitGizmo = false;
+                for (int i = 0; i < axes.Length; i++)
+                {
+                    Vector2 projected = new(Vector3.Dot(axes[i], right), -Vector3.Dot(axes[i], up));
+                    float projectedLength = projected.Length();
+                    if (projectedLength < 0.08f) continue;
+                    Vector2 direction = projected / projectedLength;
+                    Vector2 end = center + direction * axisLength;
+                    Vector2 segment = end - center;
+                    float t = Math.Clamp(Vector2.Dot(mouse - center, segment) / Math.Max(segment.LengthSquared(), 0.001f), 0f, 1f);
+                    float distanceToAxis = Vector2.Distance(mouse, center + segment * t);
+                    if (distanceToAxis > 9f) continue;
+
+                    gizmoDragging = true;
+                    gizmoAxis = axes[i];
+                    gizmoStartPosition = selected.Position;
+                    gizmoStartMouse = mouse;
+                    gizmoPixelsPerUnit = Math.Max(0.001f, projectedLength * focal / depth);
+                    hitGizmo = true;
+                    break;
+                }
+
+                if (!hitGizmo)
+                {
+                    SceneObject? picked = null;
+                    float bestDistance = 22f;
+                    foreach (var candidate in scene.Objects.Where(o => o.Visible && o.Type is not ("Light" or "Empty")))
+                    {
+                        if (!Project(candidate.Position, out var candidateScreen, out float candidateDepth)) continue;
+                        float radius = Math.Clamp(focal * Math.Max(0.2f, candidate.Scale.Length() * 0.25f) / candidateDepth, 8f, 34f);
+                        float d = Vector2.Distance(mouse, candidateScreen);
+                        if (d <= Math.Max(12f, radius) && d < bestDistance)
+                        {
+                            picked = candidate;
+                            bestDistance = d;
+                        }
+                    }
+                    if (picked is not null) selectedId = picked.Id;
+                    else selectedId = null;
+                }
+            }
+
+            if (gizmoDragging && ImGui.IsMouseDown(ImGuiMouseButton.Left))
+            {
+                Vector2 projected = new(Vector3.Dot(gizmoAxis, right), -Vector3.Dot(gizmoAxis, up));
+                float length = projected.Length();
+                if (length > 0.08f)
+                {
+                    Vector2 direction = projected / length;
+                    float pixels = Vector2.Dot(mouse - gizmoStartMouse, direction);
+                    if (transformTool == "Move")
+                        selected.Position = gizmoStartPosition + gizmoAxis * (pixels / gizmoPixelsPerUnit);
+                    else if (transformTool == "Rotate")
+                        selected.Rotation = gizmoStartPosition + gizmoAxis * (pixels * 0.65f);
+                    else
+                    {
+                        float factor = Math.Max(0.01f, 1f + pixels / 100f);
+                        selected.Scale = new Vector3(
+                            gizmoAxis.X != 0 ? Math.Max(0.01f, gizmoStartPosition.X * factor) : selected.Scale.X,
+                            gizmoAxis.Y != 0 ? Math.Max(0.01f, gizmoStartPosition.Y * factor) : selected.Scale.Y,
+                            gizmoAxis.Z != 0 ? Math.Max(0.01f, gizmoStartPosition.Z * factor) : selected.Scale.Z);
+                    }
+                }
+            }
+        }
+
+        if (ImGui.IsMouseReleased(ImGuiMouseButton.Left))
+            gizmoDragging = false;
     }
 
     private void EnsureSceneFramebuffer(int width, int height)
