@@ -1,6 +1,7 @@
 ﻿using SFML.Graphics;
 using SFML.System;
 using System;
+using System.Buffers;
 using System.Numerics;
 using System.Threading.Tasks;
 
@@ -16,20 +17,23 @@ namespace KEngine
         {
             Matrix4x4 mvp = model * view * projection;
 
-            // Кэшируем данные текстуры для быстрого доступа
-            Vector2u texSize = texture.Size;
+            // Преобразуем каждую вершину один раз на меш, а не заново для каждого треугольника.
+            // Это особенно заметно на плотных OBJ-моделях, где одна вершина используется многократно.
+            Vector4[] clipVertices = ArrayPool<Vector4>.Shared.Rent(mesh.Vertices.Length);
+            for (int vertexIndex = 0; vertexIndex < mesh.Vertices.Length; vertexIndex++)
+                clipVertices[vertexIndex] = Vector4.Transform(new Vector4(mesh.Vertices[vertexIndex], 1.0f), mvp);
 
-            // Основной цикл по треугольникам можно распараллелить, 
-            // но из-за Z-буфера и записи в один массив лучше параллелить внутри растровизатора (по строкам).
-            for (int i = 0; i < mesh.Triangles.Length; i += 3)
+            try
             {
-                int i0 = mesh.Triangles[i];
-                int i1 = mesh.Triangles[i + 1];
-                int i2 = mesh.Triangles[i + 2];
+                for (int i = 0; i < mesh.Triangles.Length; i += 3)
+                {
+                    int i0 = mesh.Triangles[i];
+                    int i1 = mesh.Triangles[i + 1];
+                    int i2 = mesh.Triangles[i + 2];
 
-                Vector4 v0_clip = Vector4.Transform(new Vector4(mesh.Vertices[i0], 1.0f), mvp);
-                Vector4 v1_clip = Vector4.Transform(new Vector4(mesh.Vertices[i1], 1.0f), mvp);
-                Vector4 v2_clip = Vector4.Transform(new Vector4(mesh.Vertices[i2], 1.0f), mvp);
+                    Vector4 v0_clip = clipVertices[i0];
+                    Vector4 v1_clip = clipVertices[i1];
+                    Vector4 v2_clip = clipVertices[i2];
 
                 // Отсечение по ближней плоскости
                 if (v0_clip.W < 0.1f || v1_clip.W < 0.1f || v2_clip.W < 0.1f) continue;
@@ -47,9 +51,14 @@ namespace KEngine
                     else { if (area > 0) continue; }
                 }
 
-                DrawTriangleParallel(pixels, depthBuffer, p0, p1, p2,
-                    mesh.UVs[i0], mesh.UVs[i1], mesh.UVs[i2],
-                    texture, screenWidth, screenHeight);
+                    DrawTriangleParallel(pixels, depthBuffer, p0, p1, p2,
+                        mesh.UVs[i0], mesh.UVs[i1], mesh.UVs[i2],
+                        texture, screenWidth, screenHeight);
+                }
+            }
+            finally
+            {
+                ArrayPool<Vector4>.Shared.Return(clipVertices);
             }
         }
 
@@ -86,8 +95,9 @@ namespace KEngine
 
             Vector2u texSize = texture.Size;
 
-            // РАСПАРАЛЛЕЛИВАНИЕ ПО СТРОКАМ (Scanline)
-            Parallel.For(startY, endY + 1, y =>
+            // Для крупных треугольников параллелим строки. Для мелких выполняем
+            // простой цикл: запуск Parallel.For на каждый маленький треугольник дороже самой работы.
+            Action<int> drawRow = y =>
             {
                 float gradient1 = (p2.Y != p0.Y) ? (y - p0.Y) / (p2.Y - p0.Y) : 0;
                 bool isLower = y >= p1.Y;
@@ -138,7 +148,17 @@ namespace KEngine
                         pixels[pIdx + 3] = 255;
                     }
                 }
-            });
+            };
+
+            float triangleArea = MathF.Abs(
+                (p1.X - p0.X) * (p2.Y - p0.Y) -
+                (p1.Y - p0.Y) * (p2.X - p0.X)) * 0.5f;
+
+            if (triangleArea >= 12000f)
+                Parallel.For(startY, endY + 1, drawRow);
+            else
+                for (int y = startY; y <= endY; y++)
+                    drawRow(y);
         }
 
         private static void Swap<T>(ref T a, ref T b) { T temp = a; a = b; b = temp; }
