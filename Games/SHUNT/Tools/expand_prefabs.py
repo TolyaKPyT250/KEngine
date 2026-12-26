@@ -51,6 +51,37 @@ def resolve(guid: str, guid_index: dict[str,str], assets: Path,
         return []
     text = path.read_text(encoding="utf-8", errors="replace")
     found: list[tuple[str,dict[str,str]]] = []
+    # Ordinary prefab assets can contain MeshFilter components directly,
+    # without any nested PrefabInstance document.
+    docs = list(COMPONENT_RE.finditer(text))
+    game_names: dict[int, str] = {}
+    transforms: dict[int, dict[str, str]] = {}
+    for index, doc in enumerate(docs):
+        end = docs[index + 1].start() if index + 1 < len(docs) else len(text)
+        block = text[doc.end():end]
+        class_id = int(doc.group(1))
+        if class_id == 1:
+            name_match = re.search(r"(?m)^\\s*m_Name:\\s*(.*?)\\s*$", block)
+            if name_match:
+                game_names[int(doc.group(2))] = name_match.group(1).strip().strip("\\\"'")
+        elif class_id == 4:
+            owner = re.search(r"(?m)^\\s*m_GameObject:\\s*\\{fileID:\\s*(-?\\d+)", block)
+            if owner:
+                values = {}
+                for source_key, target_key in (("m_LocalPosition","m_LocalPosition"),("m_LocalScale","m_LocalScale"),("m_LocalEulerAnglesHint","m_LocalEulerAnglesHint")):
+                    vector_match = re.search(rf"(?m)^\\s*{source_key}:\\s*\\{{([^}}]+)\\}}", block)
+                    if vector_match:
+                        for axis, value in re.findall(r"([xyz]):\\s*([^,}]+)", vector_match.group(1)):
+                            values[target_key+"."+axis] = value.strip()
+                transforms[int(owner.group(1))] = values
+        elif class_id == 33:
+            owner = re.search(r"(?m)^\\s*m_GameObject:\\s*\\{fileID:\\s*(-?\\d+)", block)
+            mesh = re.search(r"(?m)^\\s*m_Mesh:\\s*\\{fileID:\\s*-?\\d+,\\s*guid:\\s*([0-9a-f]{32})", block)
+            if owner and mesh:
+                mesh_guid = mesh.group(1)
+                mesh_path = guid_index.get(mesh_guid, "")
+                if mesh_path.lower().endswith(".fbx"):
+                    found.append((mesh_path, transforms.get(int(owner.group(1)), {})))
     for match in SOURCE_RE.finditer(text):
         nested_guid = match.group(1)
         # Each nested prefab's serialized overrides live in its own YAML document.
