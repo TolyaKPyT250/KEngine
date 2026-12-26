@@ -164,8 +164,8 @@ public sealed class EditorWindow : GameWindow
         ImGui.Separator();
         foreach (var obj in scene.Objects)
         {
-            bool selected = selectedId == obj.Id;
-            if (ImGui.Selectable($"{IconFor(obj.Type)}  {obj.Name}##{obj.Id}", selected)) selectedId = obj.Id;
+            bool isSelected = selectedId == obj.Id;
+            if (ImGui.Selectable($"{IconFor(obj.Type)}  {obj.Name}##{obj.Id}", isSelected)) selectedId = obj.Id;
         }
         ImGui.End();
 
@@ -360,7 +360,7 @@ public sealed class ImGuiController
     public void Update(EditorWindow window, float dt)
     {
         var io = ImGui.GetIO(); io.DisplaySize = new Vector2(width, height); io.DeltaTime = Math.Max(dt, 1f / 1000f);
-        var m = window.MouseState; io.MousePosition = new Vector2(m.X, m.Y);
+        var m = window.MouseState; io.MousePos = new Vector2(m.X, m.Y);
         io.MouseDown[0] = m.IsButtonDown(MouseButton.Left); io.MouseDown[1] = m.IsButtonDown(MouseButton.Right); io.MouseDown[2] = m.IsButtonDown(MouseButton.Middle);
         io.MouseWheel = m.ScrollDelta.Y;
         var k = window.KeyboardState;
