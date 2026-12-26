@@ -24,6 +24,7 @@ public sealed class ShuntGameController : IKEngineScript
     private SceneObject? camera;
     private SceneObject? flashlight;
     private SceneObject? exitDoor;
+    private SceneObject? exitVisual;
     private SceneObject? fusePanel;
     private SceneObject? patrol;
     private SceneObject? saveStation;
@@ -59,6 +60,7 @@ public sealed class ShuntGameController : IKEngineScript
         camera = context.FindObject("Main Camera");
         flashlight = context.FindObject("Flashlight");
         exitDoor = context.FindObject("Exit Door");
+        exitVisual = context.FindObject("DoorGermo Visual");
         fusePanel = context.FindObject("Fuse Panel");
         patrol = context.FindObject("Security Scanner");
         saveStation = context.FindObject("Save Station");
@@ -349,6 +351,8 @@ public sealed class ShuntGameController : IKEngineScript
                             exitDoor.Visible = false;
                             exitDoor.ColliderEnabled = false;
                         }
+                        if (exitVisual is not null)
+                            exitVisual.Visible = false;
                         SetStatus("LOCAL POWER RESTORED. Emergency access gate is now unlocked.", 5f);
                         context.Hud.Objective = "Proceed through the open access gate and reach the elevator.";
                         context.Log("Breaker reset. Emergency access gate unlocked.");
@@ -482,10 +486,15 @@ public sealed class ShuntGameController : IKEngineScript
                 if (collectedItems.Contains(obj.Id.ToString()))
                     obj.Visible = false;
 
-            if (powerRestored && exitDoor is not null)
+            if (powerRestored)
             {
-                exitDoor.Visible = false;
-                exitDoor.ColliderEnabled = false;
+                if (exitDoor is not null)
+                {
+                    exitDoor.Visible = false;
+                    exitDoor.ColliderEnabled = false;
+                }
+                if (exitVisual is not null)
+                    exitVisual.Visible = false;
             }
 
             SetStatus("Saved progress restored.", 3f);
