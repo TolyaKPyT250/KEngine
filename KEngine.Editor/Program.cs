@@ -104,6 +104,7 @@ public sealed class EditorWindow : GameWindow
         CreateCubeBuffers();
         CreateShader();
         gui = new ImGuiController(ClientSize.X, ClientSize.Y);
+        TextInput += OnTextInput;
         Directory.CreateDirectory(Path.GetDirectoryName(scenePath)!);
         if (File.Exists(scenePath)) LoadScene(scenePath);
         else
@@ -120,6 +121,15 @@ public sealed class EditorWindow : GameWindow
         base.OnResize(e);
         GL.Viewport(0, 0, e.Width, e.Height);
         gui?.WindowResized(e.Width, e.Height);
+    }
+
+    private void OnTextInput(TextInputEventArgs e)
+    {
+        if (e.Unicode == '\t')
+            return;
+
+        if (e.Unicode >= 0x20 && e.Unicode != 0x7f)
+            ImGui.GetIO().AddInputCharacter((uint)e.Unicode);
     }
 
     protected override void OnUpdateFrame(FrameEventArgs args)
@@ -181,7 +191,12 @@ public sealed class EditorWindow : GameWindow
         }
 
         if (KeyboardState.IsKeyDown(Keys.LeftControl) && KeyboardState.IsKeyPressed(Keys.S))
-            SaveScene();
+        {
+            if (showScriptEditor)
+                SaveScriptEditor();
+            else
+                SaveScene();
+        }
 
         if (sceneViewHovered && MouseState.IsButtonPressed(MouseButton.Middle))
             orbiting = true;
@@ -264,6 +279,7 @@ public sealed class EditorWindow : GameWindow
 
     protected override void OnUnload()
     {
+        TextInput -= OnTextInput;
         if (cursorCaptured)
             CursorState = OpenTK.Windowing.Common.CursorState.Normal;
         StopGame();
@@ -1342,15 +1358,55 @@ public sealed class ImGuiController
     public void WindowResized(int w, int h) { width = w; height = h; }
     public void Update(EditorWindow window, float dt)
     {
-        var io = ImGui.GetIO(); io.DisplaySize = new Vector2(width, height); io.DeltaTime = Math.Max(dt, 1f / 1000f);
-        var m = window.MouseState; io.MousePos = new Vector2(m.X, m.Y);
-        io.MouseDown[0] = m.IsButtonDown(MouseButton.Left); io.MouseDown[1] = m.IsButtonDown(MouseButton.Right); io.MouseDown[2] = m.IsButtonDown(MouseButton.Middle);
-        io.MouseWheel = m.ScrollDelta.Y;
-        var k = window.KeyboardState;
-        io.AddKeyEvent(ImGuiKey.Tab, k.IsKeyDown(Keys.Tab)); io.AddKeyEvent(ImGuiKey.Enter, k.IsKeyDown(Keys.Enter)); io.AddKeyEvent(ImGuiKey.Escape, k.IsKeyDown(Keys.Escape));
-        io.AddKeyEvent(ImGuiKey.Backspace, k.IsKeyDown(Keys.Backspace)); io.AddKeyEvent(ImGuiKey.Delete, k.IsKeyDown(Keys.Delete));
-        io.AddKeyEvent(ImGuiKey.LeftCtrl, k.IsKeyDown(Keys.LeftControl)); io.AddKeyEvent(ImGuiKey.LeftShift, k.IsKeyDown(Keys.LeftShift));
-        if (k.IsKeyDown(Keys.LeftControl) && k.IsKeyPressed(Keys.S)) { }
+        var io = ImGui.GetIO();
+        io.DisplaySize = new Vector2(width, height);
+        io.DeltaTime = Math.Max(dt, 1f / 1000f);
+
+        var mouse = window.MouseState;
+        io.MousePos = new Vector2(mouse.X, mouse.Y);
+        io.MouseDown[0] = mouse.IsButtonDown(MouseButton.Left);
+        io.MouseDown[1] = mouse.IsButtonDown(MouseButton.Right);
+        io.MouseDown[2] = mouse.IsButtonDown(MouseButton.Middle);
+        io.MouseWheel = mouse.ScrollDelta.Y;
+
+        var keyboard = window.KeyboardState;
+        io.AddKeyEvent(ImGuiKey.Tab, keyboard.IsKeyDown(Keys.Tab));
+        io.AddKeyEvent(ImGuiKey.Enter, keyboard.IsKeyDown(Keys.Enter));
+        io.AddKeyEvent(ImGuiKey.Escape, keyboard.IsKeyDown(Keys.Escape));
+        io.AddKeyEvent(ImGuiKey.Backspace, keyboard.IsKeyDown(Keys.Backspace));
+        io.AddKeyEvent(ImGuiKey.Delete, keyboard.IsKeyDown(Keys.Delete));
+        io.AddKeyEvent(ImGuiKey.Space, keyboard.IsKeyDown(Keys.Space));
+
+        io.AddKeyEvent(ImGuiKey.LeftArrow, keyboard.IsKeyDown(Keys.Left));
+        io.AddKeyEvent(ImGuiKey.RightArrow, keyboard.IsKeyDown(Keys.Right));
+        io.AddKeyEvent(ImGuiKey.UpArrow, keyboard.IsKeyDown(Keys.Up));
+        io.AddKeyEvent(ImGuiKey.DownArrow, keyboard.IsKeyDown(Keys.Down));
+        io.AddKeyEvent(ImGuiKey.Home, keyboard.IsKeyDown(Keys.Home));
+        io.AddKeyEvent(ImGuiKey.End, keyboard.IsKeyDown(Keys.End));
+        io.AddKeyEvent(ImGuiKey.PageUp, keyboard.IsKeyDown(Keys.PageUp));
+        io.AddKeyEvent(ImGuiKey.PageDown, keyboard.IsKeyDown(Keys.PageDown));
+        io.AddKeyEvent(ImGuiKey.Insert, keyboard.IsKeyDown(Keys.Insert));
+
+        io.AddKeyEvent(ImGuiKey.A, keyboard.IsKeyDown(Keys.A));
+        io.AddKeyEvent(ImGuiKey.C, keyboard.IsKeyDown(Keys.C));
+        io.AddKeyEvent(ImGuiKey.V, keyboard.IsKeyDown(Keys.V));
+        io.AddKeyEvent(ImGuiKey.X, keyboard.IsKeyDown(Keys.X));
+        io.AddKeyEvent(ImGuiKey.Y, keyboard.IsKeyDown(Keys.Y));
+        io.AddKeyEvent(ImGuiKey.Z, keyboard.IsKeyDown(Keys.Z));
+
+        bool ctrl = keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl);
+        bool shift = keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
+        bool alt = keyboard.IsKeyDown(Keys.LeftAlt) || keyboard.IsKeyDown(Keys.RightAlt);
+        io.AddKeyEvent(ImGuiKey.LeftCtrl, keyboard.IsKeyDown(Keys.LeftControl));
+        io.AddKeyEvent(ImGuiKey.RightCtrl, keyboard.IsKeyDown(Keys.RightControl));
+        io.AddKeyEvent(ImGuiKey.LeftShift, keyboard.IsKeyDown(Keys.LeftShift));
+        io.AddKeyEvent(ImGuiKey.RightShift, keyboard.IsKeyDown(Keys.RightShift));
+        io.AddKeyEvent(ImGuiKey.LeftAlt, keyboard.IsKeyDown(Keys.LeftAlt));
+        io.AddKeyEvent(ImGuiKey.RightAlt, keyboard.IsKeyDown(Keys.RightAlt));
+        io.AddKeyEvent(ImGuiKey.ModCtrl, ctrl);
+        io.AddKeyEvent(ImGuiKey.ModShift, shift);
+        io.AddKeyEvent(ImGuiKey.ModAlt, alt);
+
         ImGui.NewFrame();
     }
     public void Render() { ImGui.Render(); RenderDrawData(ImGui.GetDrawData()); }
