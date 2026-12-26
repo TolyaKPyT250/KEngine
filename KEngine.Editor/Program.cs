@@ -832,8 +832,10 @@ public sealed class EditorWindow : GameWindow
             startInfo.ArgumentList.Add("Release");
             startInfo.ArgumentList.Add("--runtime");
             startInfo.ArgumentList.Add("win-x64");
+            // Publish a self-contained game so the target PC does not need
+            // a separately installed .NET 8 Runtime.
             startInfo.ArgumentList.Add("--self-contained");
-            startInfo.ArgumentList.Add("false");
+            startInfo.ArgumentList.Add("true");
             startInfo.ArgumentList.Add("-p:PublishTrimmed=false");
             startInfo.ArgumentList.Add("--output");
             startInfo.ArgumentList.Add(BuildDirectory);
