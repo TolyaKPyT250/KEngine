@@ -1,4 +1,5 @@
 using System.Numerics;
+using StbImageSharp;
 using System.Text.Json;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -69,7 +70,8 @@ public static class Program
 
 public sealed class EditorWindow : GameWindow
 {
-    private sealed record GpuModel(int Vao, int Vbo, int VertexCount);
+    private sealed record GpuSubmesh(int Vao, int Vbo, int Texture, int VertexCount, System.Numerics.Vector4 DiffuseColor);
+    private sealed record GpuModel(List<GpuSubmesh> Submeshes);
 
     private SceneDocument scene = new();
     private Guid? selectedId;
@@ -87,7 +89,9 @@ public sealed class EditorWindow : GameWindow
     private byte[] diagnosticPixels = Array.Empty<byte>();
     private bool sceneCoverageMeasured;
     private string sceneDiagnostic = "Scene renderer not initialized";
-    private int modelLocation, viewLocation, projectionLocation, colorLocation;
+    private int modelLocation, viewLocation, projectionLocation, colorLocation, textureLocation, useTextureLocation;
+    private readonly Dictionary<string, int> materialTextureCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> missingTexturePaths = new(StringComparer.OrdinalIgnoreCase);
     private int cameraLineVao, cameraLineVbo, cameraLineVertexCount;
     private readonly Dictionary<string, GpuModel> importedModels = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> failedModelPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -310,11 +314,15 @@ public sealed class EditorWindow : GameWindow
             CursorState = OpenTK.Windowing.Common.CursorState.Normal;
         StopGame();
         foreach (var model in importedModels.Values)
-        {
-            GL.DeleteVertexArray(model.Vao);
-            GL.DeleteBuffer(model.Vbo);
-        }
+            foreach (var submesh in model.Submeshes)
+            {
+                GL.DeleteVertexArray(submesh.Vao);
+                GL.DeleteBuffer(submesh.Vbo);
+            }
         importedModels.Clear();
+        foreach (var texture in materialTextureCache.Values)
+            GL.DeleteTexture(texture);
+        materialTextureCache.Clear();
         if (gridVao != 0) GL.DeleteVertexArray(gridVao);
         if (gridVbo != 0) GL.DeleteBuffer(gridVbo);
         if (cameraLineVao != 0) GL.DeleteVertexArray(cameraLineVao);
@@ -710,19 +718,38 @@ public sealed class EditorWindow : GameWindow
                 try
                 {
                     var imported = GetImportedGpuModel(obj.ModelPath);
-                    GL.BindVertexArray(imported.Vao);
-                    GL.DrawArrays(PrimitiveType.Triangles, 0, imported.VertexCount);
+                    foreach (var submesh in imported.Submeshes)
+                    {
+                        GL.Uniform4(colorLocation,
+                            obj.Color.X * submesh.DiffuseColor.X,
+                            obj.Color.Y * submesh.DiffuseColor.Y,
+                            obj.Color.Z * submesh.DiffuseColor.Z,
+                            obj.Color.W * submesh.DiffuseColor.W);
+                        bool hasTexture = submesh.Texture != 0;
+                        GL.Uniform1(useTextureLocation, hasTexture ? 1 : 0);
+                        if (hasTexture)
+                        {
+                            GL.ActiveTexture(TextureUnit.Texture0);
+                            GL.BindTexture(TextureTarget.Texture2D, submesh.Texture);
+                        }
+                        GL.BindVertexArray(submesh.Vao);
+                        GL.DrawArrays(PrimitiveType.Triangles, 0, submesh.VertexCount);
+                    }
+                    GL.BindTexture(TextureTarget.Texture2D, 0);
+                    GL.Uniform1(useTextureLocation, 0);
                 }
                 catch (Exception ex)
                 {
                     if (failedModelPaths.Add(obj.ModelPath))
                         Log($"Model fallback: {obj.ModelPath} — {ex.GetBaseException().Message}");
+                    GL.Uniform4(colorLocation, obj.Color.X, obj.Color.Y, obj.Color.Z, obj.Color.W);
                     GL.BindVertexArray(vao);
                     GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
                 }
             }
             else
             {
+                GL.Uniform1(useTextureLocation, 0);
                 GL.BindVertexArray(vao);
                 GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
             }
@@ -1277,14 +1304,13 @@ public sealed class EditorWindow : GameWindow
         {
             sourcePath = sourcePath.Trim().Trim('"');
             if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
-                throw new FileNotFoundException("Choose an existing .obj file using its full path.");
+                throw new FileNotFoundException("Choose an existing model file using its full path.");
 
             string extension = Path.GetExtension(sourcePath);
             if (!new[] { ".obj", ".fbx" }.Contains(extension, StringComparer.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Supported model formats are OBJ and FBX.");
 
-            // Validate and parse before copying, so a bad file does not leave a broken asset behind.
-            float[] vertices = KEngine.Player.GameModelImporter.LoadTrianglePositions(sourcePath);
+            var renderMeshes = KEngine.Player.GameModelImporter.LoadRenderMeshes(sourcePath);
 
             string modelsDirectory = Path.Combine(AssetsDirectory, "Models");
             Directory.CreateDirectory(modelsDirectory);
@@ -1301,7 +1327,8 @@ public sealed class EditorWindow : GameWindow
             }
 
             File.Copy(sourcePath, destination);
-            var mesh = CreateImportedGpuModel(vertices);
+            CopyNearbyModelTextures(sourcePath);
+            var mesh = CreateImportedGpuModel(renderMeshes, destination);
             importedModels[destination] = mesh;
 
             var obj = new SceneObject
@@ -1317,7 +1344,7 @@ public sealed class EditorWindow : GameWindow
             scene.Objects.Add(obj);
             selectedId = obj.Id;
             SaveScene();
-            Log($"Imported model {fileName} ({mesh.VertexCount / 3} triangles).");
+            Log($"Imported model {fileName} ({mesh.Submeshes.Sum(m => m.VertexCount) / 3} triangles, {mesh.Submeshes.Count} material parts).");
             modelImportError = "";
             return true;
         }
@@ -1329,18 +1356,100 @@ public sealed class EditorWindow : GameWindow
         }
     }
 
-    private GpuModel CreateImportedGpuModel(float[] trianglePositions)
+    private GpuModel CreateImportedGpuModel(IReadOnlyList<KEngine.Player.ImportedRenderMesh> meshes, string modelPath)
     {
-        int meshVao = GL.GenVertexArray();
-        int meshVbo = GL.GenBuffer();
-        GL.BindVertexArray(meshVao);
-        GL.BindBuffer(BufferTarget.ArrayBuffer, meshVbo);
-        GL.BufferData(BufferTarget.ArrayBuffer, trianglePositions.Length * sizeof(float), trianglePositions, BufferUsageHint.StaticDraw);
-        GL.EnableVertexAttribArray(0);
-        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
-        GL.BindVertexArray(0);
-        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
-        return new GpuModel(meshVao, meshVbo, trianglePositions.Length / 3);
+        var submeshes = new List<GpuSubmesh>();
+        foreach (var mesh in meshes)
+        {
+            int meshVao = GL.GenVertexArray();
+            int meshVbo = GL.GenBuffer();
+            GL.BindVertexArray(meshVao);
+            GL.BindBuffer(BufferTarget.ArrayBuffer, meshVbo);
+            GL.BufferData(BufferTarget.ArrayBuffer, mesh.Vertices.Length * sizeof(float), mesh.Vertices, BufferUsageHint.StaticDraw);
+            const int stride = 8 * sizeof(float);
+            GL.EnableVertexAttribArray(0);
+            GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, stride, 0);
+            GL.EnableVertexAttribArray(1);
+            GL.VertexAttribPointer(1, 2, VertexAttribPointerType.Float, false, stride, 3 * sizeof(float));
+            GL.EnableVertexAttribArray(2);
+            GL.VertexAttribPointer(2, 3, VertexAttribPointerType.Float, false, stride, 5 * sizeof(float));
+            GL.BindVertexArray(0);
+            GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+
+            int texture = LoadMaterialTexture(mesh.DiffuseTexturePath, modelPath);
+            submeshes.Add(new GpuSubmesh(meshVao, meshVbo, texture, mesh.Vertices.Length / 8, mesh.DiffuseColor));
+        }
+        return new GpuModel(submeshes);
+    }
+
+    private string? ResolveMaterialTexture(string? reference, string modelPath)
+    {
+        if (string.IsNullOrWhiteSpace(reference) || reference.StartsWith("*", StringComparison.Ordinal))
+            return null;
+        string cleaned = reference.Replace('\\', '/');
+        string candidate = Path.IsPathRooted(cleaned)
+            ? cleaned
+            : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(modelPath)!, cleaned));
+        if (File.Exists(candidate)) return candidate;
+
+        string fileName = Path.GetFileName(cleaned);
+        if (string.IsNullOrWhiteSpace(fileName)) return null;
+        string cacheKey = "resolve:" + fileName;
+        if (materialTextureCache.TryGetValue(cacheKey, out int cachedMarker))
+            return cachedMarker == -1 ? null : Path.GetFullPath(Path.Combine(AssetsDirectory, fileName));
+        try
+        {
+            string? found = Directory.EnumerateFiles(AssetsDirectory, fileName, SearchOption.AllDirectories).FirstOrDefault();
+            if (found is not null) return found;
+        }
+        catch (Exception ex) { Log("Texture search warning: " + ex.Message); }
+        missingTexturePaths.Add(fileName);
+        return null;
+    }
+
+    private int LoadMaterialTexture(string? reference, string modelPath)
+    {
+        string? path = ResolveMaterialTexture(reference, modelPath);
+        if (path is null) return 0;
+        if (materialTextureCache.TryGetValue(path, out int existing)) return existing;
+
+        using var stream = File.OpenRead(path);
+        var image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+        byte[] pixels = image.Data;
+        int rowBytes = image.Width * 4;
+        var flipped = new byte[pixels.Length];
+        for (int y = 0; y < image.Height; y++)
+            Buffer.BlockCopy(pixels, y * rowBytes, flipped, (image.Height - 1 - y) * rowBytes, rowBytes);
+
+        int texture = GL.GenTexture();
+        GL.BindTexture(TextureTarget.Texture2D, texture);
+        GL.PixelStore(PixelStoreParameter.UnpackAlignment, 1);
+        GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, image.Width, image.Height, 0,
+            PixelFormat.Rgba, PixelType.UnsignedByte, flipped);
+        GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
+        GL.BindTexture(TextureTarget.Texture2D, 0);
+        materialTextureCache[path] = texture;
+        Log("Loaded texture: " + Path.GetRelativePath(AssetsDirectory, path));
+        return texture;
+    }
+
+    private void CopyNearbyModelTextures(string sourceModelPath)
+    {
+        // Preserve the model's sibling texture files when importing a model from outside Assets.
+        string sourceDirectory = Path.GetDirectoryName(sourceModelPath)!;
+        string destinationDirectory = Path.Combine(AssetsDirectory, "Textures");
+        Directory.CreateDirectory(destinationDirectory);
+        foreach (string file in Directory.EnumerateFiles(sourceDirectory))
+        {
+            if (!new[] { ".png", ".jpg", ".jpeg", ".tga", ".bmp" }.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+                continue;
+            string destination = Path.Combine(destinationDirectory, Path.GetFileName(file));
+            if (!File.Exists(destination)) File.Copy(file, destination);
+        }
     }
 
     private GpuModel GetImportedGpuModel(string relativePath)
@@ -1353,8 +1462,8 @@ public sealed class EditorWindow : GameWindow
         if (importedModels.TryGetValue(fullPath, out var cached))
             return cached;
 
-        float[] vertices = KEngine.Player.GameModelImporter.LoadTrianglePositions(fullPath);
-        var loaded = CreateImportedGpuModel(vertices);
+        var meshes = KEngine.Player.GameModelImporter.LoadRenderMeshes(fullPath);
+        var loaded = CreateImportedGpuModel(meshes, fullPath);
         importedModels.Add(fullPath, loaded);
         return loaded;
     }
@@ -1458,14 +1567,15 @@ public sealed class EditorWindow : GameWindow
 
     private void CreateShader()
     {
-        const string vs = "#version 330 core\n" +
-            "layout(location=0) in vec3 aPos; " +
-            "uniform mat4 model; uniform mat4 view; uniform mat4 projection; " +
-            "void main(){ gl_Position = vec4(aPos, 1.0) * model * view * projection; }";
+        const string vs = "#version 330 core\\n" +
+            "layout(location=0) in vec3 aPos; layout(location=1) in vec2 aUv; " +
+            "uniform mat4 model; uniform mat4 view; uniform mat4 projection; out vec2 uv; " +
+            "void main(){ uv=aUv; gl_Position = vec4(aPos, 1.0) * model * view * projection; }";
 
-        const string fs = "#version 330 core\n" +
-            "uniform vec4 objectColor; out vec4 FragColor; " +
-            "void main(){ FragColor = objectColor; }";
+        const string fs = "#version 330 core\\n" +
+            "in vec2 uv; uniform vec4 objectColor; uniform sampler2D diffuseTexture; uniform int useTexture; " +
+            "out vec4 FragColor; " +
+            "void main(){ vec4 base=objectColor; if(useTexture==1) base*=texture(diffuseTexture,uv); FragColor=base; }";
 
         int v = GL.CreateShader(ShaderType.VertexShader);
         GL.ShaderSource(v, vs);
@@ -1492,8 +1602,12 @@ public sealed class EditorWindow : GameWindow
         viewLocation = GL.GetUniformLocation(shader, "view");
         projectionLocation = GL.GetUniformLocation(shader, "projection");
         colorLocation = GL.GetUniformLocation(shader, "objectColor");
+        textureLocation = GL.GetUniformLocation(shader, "diffuseTexture");
+        useTextureLocation = GL.GetUniformLocation(shader, "useTexture");
+        GL.UseProgram(shader);
+        GL.Uniform1(textureLocation, 0);
 
-        if (modelLocation < 0 || viewLocation < 0 || projectionLocation < 0 || colorLocation < 0)
+        if (modelLocation < 0 || viewLocation < 0 || projectionLocation < 0 || colorLocation < 0 || textureLocation < 0 || useTextureLocation < 0)
             throw new InvalidOperationException(
                 $"Scene shader uniforms invalid: model={modelLocation}, view={viewLocation}, " +
                 $"projection={projectionLocation}, color={colorLocation}");
