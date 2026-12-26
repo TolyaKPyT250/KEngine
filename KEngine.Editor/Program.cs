@@ -25,6 +25,9 @@ public sealed class SceneObject
     public Vector3 Scale { get; set; } = Vector3.One;
     public string ScriptPath { get; set; } = "";
     public string ModelPath { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public bool Visible { get; set; } = true;
+    public Vector4 Color { get; set; } = new Vector4(0.35f, 0.68f, 0.92f, 1f);
 }
 
 public sealed class SceneDocument
@@ -397,6 +400,12 @@ public sealed class EditorWindow : GameWindow
             ImGui.Separator();
             var name = selected.Name;
             if (ImGui.InputText("Name", ref name, 128)) selected.Name = name;
+            var tag = selected.Tag;
+            if (ImGui.InputText("Tag", ref tag, 128)) selected.Tag = tag;
+            bool visible = selected.Visible;
+            if (ImGui.Checkbox("Visible", ref visible)) selected.Visible = visible;
+            var objectColor = selected.Color;
+            if (ImGui.ColorEdit4("Color", ref objectColor)) selected.Color = objectColor;
             ImGui.Separator();
             ImGui.Text("Transform");
             // InputFloat3 provides three directly editable numeric fields (X, Y, Z).
@@ -597,7 +606,7 @@ public sealed class EditorWindow : GameWindow
 
         foreach (var obj in scene.Objects)
         {
-            if (obj.Type is "Light" or "Empty")
+            if (!obj.Visible || obj.Type is "Light" or "Empty")
                 continue;
 
             var rotation =
@@ -634,10 +643,10 @@ public sealed class EditorWindow : GameWindow
 
             GL.UniformMatrix4(modelLocation, true, ref model);
             GL.Uniform4(colorLocation,
-                selected ? 1f : 0.35f,
-                selected ? 0.67f : 0.65f,
-                selected ? 0.18f : 0.9f,
-                1f);
+                selected ? MathF.Min(obj.Color.X + 0.25f, 1f) : obj.Color.X,
+                selected ? MathF.Min(obj.Color.Y + 0.25f, 1f) : obj.Color.Y,
+                selected ? MathF.Min(obj.Color.Z + 0.25f, 1f) : obj.Color.Z,
+                obj.Color.W);
 
             if (!string.IsNullOrWhiteSpace(obj.ModelPath))
             {
