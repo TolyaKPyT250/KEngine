@@ -117,7 +117,14 @@ public sealed class EditorWindow : GameWindow
 
     private void DrawEditorUI()
     {
-        ImGui.DockSpaceOverViewport(0, ImGui.GetMainViewport());
+        var mainViewport = ImGui.GetMainViewport();
+        var viewportPos = mainViewport.WorkPos;
+        var workSize = mainViewport.WorkSize;
+        float leftWidth = Math.Clamp(workSize.X * 0.19f, 210f, 280f);
+        float rightWidth = Math.Clamp(workSize.X * 0.19f, 210f, 280f);
+        float bottomHeight = Math.Clamp(workSize.Y * 0.22f, 130f, 220f);
+        float toolbarHeight = 42f;
+        ImGui.DockSpaceOverViewport(0, mainViewport);
         if (ImGui.BeginMainMenuBar())
         {
             if (ImGui.BeginMenu("File"))
@@ -147,6 +154,8 @@ public sealed class EditorWindow : GameWindow
             ImGui.EndMainMenuBar();
         }
 
+        ImGui.SetNextWindowPos(new Vector2(viewportPos.X + leftWidth, viewportPos.Y), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(workSize.X - leftWidth - rightWidth, toolbarHeight), ImGuiCond.FirstUseEver);
         ImGui.Begin("Toolbar", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoScrollbar);
         if (ImGui.Button("▶ Play")) { playing = !playing; Log(playing ? "Play mode started." : "Play mode stopped."); }
         ImGui.SameLine();
@@ -156,6 +165,8 @@ public sealed class EditorWindow : GameWindow
         ImGui.SameLine(); ImGui.TextDisabled("|  " + (playing ? "PLAYING" : "EDITING") + "  |  " + scene.Name);
         ImGui.End();
 
+        ImGui.SetNextWindowPos(new Vector2(viewportPos.X + workSize.X - rightWidth, viewportPos.Y), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(rightWidth, (workSize.Y - bottomHeight) * 0.62f), ImGuiCond.FirstUseEver);
         ImGui.Begin("Hierarchy");
         if (ImGui.Button("+ Create")) ImGui.OpenPopup("create-object");
         if (ImGui.BeginPopup("create-object"))
@@ -172,6 +183,8 @@ public sealed class EditorWindow : GameWindow
         }
         ImGui.End();
 
+        ImGui.SetNextWindowPos(viewportPos, ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(leftWidth, workSize.Y - bottomHeight), ImGuiCond.FirstUseEver);
         ImGui.Begin("Inspector");
         var selected = scene.Objects.FirstOrDefault(o => o.Id == selectedId);
         if (selected == null) ImGui.TextDisabled("Select an object in the Hierarchy.");
@@ -197,6 +210,8 @@ public sealed class EditorWindow : GameWindow
         }
         ImGui.End();
 
+        ImGui.SetNextWindowPos(new Vector2(viewportPos.X + leftWidth, viewportPos.Y + toolbarHeight), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(workSize.X - leftWidth - rightWidth, workSize.Y - bottomHeight - toolbarHeight), ImGuiCond.FirstUseEver);
         ImGui.Begin("Scene View");
         ImGui.TextDisabled("MMB: orbit   |   Scroll: zoom   |   Select objects in Hierarchy");
         var sceneSize = ImGui.GetContentRegionAvail();
@@ -212,6 +227,8 @@ public sealed class EditorWindow : GameWindow
 
         if (showProject)
         {
+            ImGui.SetNextWindowPos(new Vector2(viewportPos.X + workSize.X - rightWidth, viewportPos.Y + (workSize.Y - bottomHeight) * 0.62f), ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSize(new Vector2(rightWidth, (workSize.Y - bottomHeight) * 0.38f + bottomHeight), ImGuiCond.FirstUseEver);
             ImGui.Begin("Project");
             ImGui.Text("Assets");
             if (ImGui.TreeNode("Scenes"))
@@ -225,6 +242,8 @@ public sealed class EditorWindow : GameWindow
         }
         if (showConsole)
         {
+            ImGui.SetNextWindowPos(new Vector2(viewportPos.X + leftWidth, viewportPos.Y + workSize.Y - bottomHeight), ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowSize(new Vector2(workSize.X - leftWidth - rightWidth, bottomHeight), ImGuiCond.FirstUseEver);
             ImGui.Begin("Console");
             foreach (var line in log.TakeLast(100)) ImGui.TextUnformatted(line);
             ImGui.End();
