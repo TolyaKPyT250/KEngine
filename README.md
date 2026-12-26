@@ -114,6 +114,23 @@ The executable and Assets are written to `Games/NeonCircuit/Build`. GitHub Actio
 
 The sample adds the gameplay API used by scripts: keyboard input, scene lookups by name/tag, simple XZ overlap checks, per-object colors/visibility and window-title updates. The level is built from cube objects; it is intended as a first playable prototype rather than a finished commercial game.
 
+## Sample game port: SHUNT
+
+A first-person exploration prototype ported from the Unity repository `TolyaKPyT250/SHUNT` into KEngine is included in `Games/SHUNT`.
+
+The current vertical slice is based on the opening maintenance-wing area: explore, use a rechargeable flashlight and UV mode, find two fuse cartridges, restore the breaker, read notes and the terminal, save at the station and open the exit. A patrol scanner uses a non-violent line-of-sight detection mechanic; no combat or attack system is included.
+
+**Controls:** WASD + mouse to move/look, Shift to sprint, C to crouch, E to interact, F flashlight, R UV, Q spare battery, Escape pause.
+
+Run:
+```powershell
+dotnet run --project KEngine.Player -- --scene Games/SHUNT/Assets/Scenes/MainScene.json --assets Games/SHUNT/Assets
+```
+
+Or run `Games/SHUNT/Run-SHUNT.ps1`. Build a standalone Windows x64 game with `Games/SHUNT/Build-SHUNT.ps1`.
+
+The port includes selected original static FBX models from the Unity project. It is a first playable segment, not a complete conversion of every Unity scene, prefab, material, animation or timeline. See `Games/SHUNT/README.md` for current scope and limitations.
+
 ## Project layout
 
 - `KEngine/` — original KEngine prototype; retained for reference and backwards compatibility.
