@@ -16,7 +16,7 @@ dotnet run --project KEngine.Editor/KEngine.Editor.csproj
 - OpenGL 3.3 viewport rendering
 - ImGui-based editor panels: Hierarchy, Inspector, Project, Console
 - Create Empty, Cube, Sphere placeholder, Camera and Light objects
-- Select objects and edit Name / Position / Rotation / Scale
+- Select objects and edit Name / Position / Rotation / Scale; Transform values can be typed directly into the X / Y / Z numeric fields
 - Save and load JSON scenes (`Assets/Scenes/MainScene.json`)
 - Play launches the separate game player; Stop closes it; Build publishes a Windows x64 executable
 - Scene orbit with middle mouse button, free-fly camera with right mouse button + WASD/QE, Shift acceleration, F focus and Home reset
@@ -85,8 +85,8 @@ The Main Camera is shown in Scene View as a cyan camera body and viewing frustum
 - **Play** starts `KEngine.Player` in a separate window using the saved scene.
 - The game Player uses the scene object's `Main Camera` position and rotation for Play and published builds; if no camera exists, it uses a fallback view.
 - **Stop** closes the game process.
-- **Build** publishes a Windows x64, framework-dependent player to `Build/KEngine.Player.exe` and copies the current `Assets` folder next to it.
-- The built game requires the .NET 8 Runtime and OpenGL 3.3 support on the target PC.
+- **Build** in the editor publishes a Windows x64, framework-dependent player to `Build/` and copies the current `Assets` folder next to it; the target PC needs the .NET 8 Runtime and OpenGL 3.3 support.
+- GitHub Actions also publishes a self-contained Windows x64 ZIP artifact named `KEngine-Windows-x64`; it includes the .NET runtime and the project's `Assets` folder. Download it from the successful workflow run's **Artifacts** section. Open `KEngine.Player.exe` to run the game. OpenGL 3.3 support is still required.
 
 ## Project layout
 
