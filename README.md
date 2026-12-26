@@ -27,3 +27,11 @@ This is the first editor milestone, not yet a production-ready engine. Sphere re
 
 - `KEngine/` — original KEngine prototype; retained for reference and backwards compatibility.
 - `KEngine.Editor/` — new OpenGL editor prototype.
+
+## Performance and input fixes
+
+- Camera and player movement in the original SFML runtime use frame delta time, so movement speed is stable across different FPS values.
+- Decorative object rotation is time-based rather than frame-based.
+- The editor submits visible scene mesh instances in one OpenGL instanced draw call instead of one draw call per object.
+- The editor reads the mouse wheel delta rather than the accumulated scroll position, preventing repeated zoom on subsequent frames.
+- The software rasterizer transforms each mesh vertex once per draw and only parallelizes sufficiently large triangles to avoid per-triangle task overhead.
