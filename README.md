@@ -88,6 +88,32 @@ The Main Camera is shown in Scene View as a cyan camera body and viewing frustum
 - **Build** in the editor publishes a self-contained Windows x64 player to `Build/` and copies the current `Assets` folder next to it; the target PC does not need a separately installed .NET 8 Runtime, but still needs OpenGL 3.3 support.
 - GitHub Actions also publishes a self-contained Windows x64 ZIP artifact named `KEngine-Windows-x64`; it includes the .NET runtime and the project's `Assets` folder. Download it from the successful workflow run's **Artifacts** section. Open `KEngine.Player.exe` to run the game. OpenGL 3.3 support is still required.
 
+## Sample game: NEON CIRCUIT
+
+The repository includes a playable 3D arcade maze built on the KEngine Player runtime.
+
+**Objective:** collect five energy cores, avoid the moving red patrol drone and reach the green exit gate. You have three lives.
+
+**Controls:** WASD or arrow keys to move; hold Shift to sprint; Escape closes the game.
+
+Run it from the repository root:
+
+```powershell
+dotnet run --project KEngine.Player -- --scene Games/NeonCircuit/Assets/Scenes/MainScene.json --assets Games/NeonCircuit/Assets
+```
+
+Or run `Games/NeonCircuit/Run-NeonCircuit.ps1`.
+
+Build a standalone Windows x64 game:
+
+```powershell
+.\Games\NeonCircuit\Build-NeonCircuit.ps1
+```
+
+The executable and Assets are written to `Games/NeonCircuit/Build`. GitHub Actions also creates a downloadable `NEON-CIRCUIT-Windows-x64` artifact for successful branch builds.
+
+The sample adds the gameplay API used by scripts: keyboard input, scene lookups by name/tag, simple XZ overlap checks, per-object colors/visibility and window-title updates. The level is built from cube objects; it is intended as a first playable prototype rather than a finished commercial game.
+
 ## Project layout
 
 - `KEngine/` — original KEngine prototype; retained for reference and backwards compatibility.
