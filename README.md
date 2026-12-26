@@ -85,7 +85,7 @@ The Main Camera is shown in Scene View as a cyan camera body and viewing frustum
 - **Play** starts `KEngine.Player` in a separate window using the saved scene.
 - The game Player uses the scene object's `Main Camera` position and rotation for Play and published builds; if no camera exists, it uses a fallback view.
 - **Stop** closes the game process.
-- **Build** in the editor publishes a Windows x64, framework-dependent player to `Build/` and copies the current `Assets` folder next to it; the target PC needs the .NET 8 Runtime and OpenGL 3.3 support.
+- **Build** in the editor publishes a self-contained Windows x64 player to `Build/` and copies the current `Assets` folder next to it; the target PC does not need a separately installed .NET 8 Runtime, but still needs OpenGL 3.3 support.
 - GitHub Actions also publishes a self-contained Windows x64 ZIP artifact named `KEngine-Windows-x64`; it includes the .NET runtime and the project's `Assets` folder. Download it from the successful workflow run's **Artifacts** section. Open `KEngine.Player.exe` to run the game. OpenGL 3.3 support is still required.
 
 ## Project layout
