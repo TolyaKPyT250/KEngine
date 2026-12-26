@@ -271,7 +271,7 @@ public sealed class EditorWindow : GameWindow
         lastMouse = MouseState.Position;
 
         if (sceneViewHovered && !flyLook)
-            distance = Math.Clamp(distance - MouseState.ScrollDelta.Y * 0.5f, 2f, 100f);
+            distance = Math.Clamp(distance - MouseState.ScrollDelta.Y * MathF.Max(0.5f, distance * 0.08f), 1f, 5000f);
 
         if (flyLook && deltaTime > 0f)
         {
@@ -631,18 +631,19 @@ public sealed class EditorWindow : GameWindow
             new OpenTK.Mathematics.Vector3(cameraTarget.X, cameraTarget.Y, cameraTarget.Z),
             OpenTK.Mathematics.Vector3.UnitY);
 
+        float farPlane = Math.Clamp(distance * 5f + 500f, 1000f, 15000f);
         var projection = Matrix4.CreatePerspectiveFieldOfView(
             MathHelper.DegreesToRadians(60),
             Math.Max(1f, (float)width / height),
             0.1f,
-            500f);
+            farPlane);
 
         GL.UseProgram(shader);
         GL.UniformMatrix4(viewLocation, true, ref view);
         GL.UniformMatrix4(projectionLocation, true, ref projection);
 
-        var identity = Matrix4.Identity;
-        GL.UniformMatrix4(modelLocation, true, ref identity);
+        var gridTransform = Matrix4.CreateTranslation(cameraTarget.X, 0f, cameraTarget.Z);
+        GL.UniformMatrix4(modelLocation, true, ref gridTransform);
         GL.Uniform4(colorLocation, 0.20f, 0.23f, 0.27f, 1f);
         GL.BindVertexArray(gridVao);
         GL.DrawArrays(PrimitiveType.Lines, 0, gridVertexCount);
@@ -796,7 +797,7 @@ public sealed class EditorWindow : GameWindow
         }
         cameraTarget = (min + max) * 0.5f;
         float radius = MathF.Max(1f, (max - min).Length() * 0.5f);
-        distance = Math.Clamp(radius * 1.8f, 4f, 450f);
+        distance = Math.Clamp(radius * 2.5f, 4f, 5000f);
         yaw = -0.65f;
         pitch = 0.35f;
         status = $"Framed {visible.Count} visible objects";
