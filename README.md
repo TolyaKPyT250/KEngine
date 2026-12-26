@@ -30,9 +30,21 @@ The editor and player are still an early prototype. The player currently renders
 
 ## C# scripts
 
-Select a Cube in the Inspector and click **Add C# Script**. KEngine creates a script in `KEngine.Editor/Assets/Scripts`, attaches it to the object and saves the scene. **Open Script** opens it in your default code editor.
+1. Select the object in **Hierarchy**.
+2. In **Inspector → Script**, press **Add C# Script**.
+3. Enter a class name, for example `RotateCube`, and choose **Create and Edit**.
+4. The built-in **C# Script Editor** opens with an empty `Start` / `Update` template. Edit the code and press **Save Script**.
+5. Press **Play**. The Player compiles attached scripts when the game starts.
 
-Scripts implement `IKEngineScript`:
+Every script implements `IKEngineScript`:
+
+- `Start(context)` runs once when the object is initialized.
+- `Update(context)` runs every frame.
+- `context.DeltaTime` is the elapsed time in seconds since the previous frame.
+- `context.GameObject` is the object this script is attached to.
+- `context.Log("message")` writes to the Player output, which the editor forwards to Console.
+
+For example, rotate an object at 90 degrees per second:
 
 ```csharp
 using KEngine.Player;
@@ -53,7 +65,20 @@ public sealed class RotateCube : IKEngineScript
 }
 ```
 
-The Player compiles attached scripts when the game starts. Scripts run with the same permissions as the game, so only run scripts you wrote or have reviewed.
+The script file is stored in `KEngine.Editor/Assets/Scripts` and its path is saved on the scene object. **Edit Script** opens it in the built-in editor; **Remove Script** detaches it without deleting the source file.
+
+Scripts are regular C# code and run with the same permissions as the game. Only run scripts you wrote or have reviewed.
+
+## Importing 3D models
+
+1. Open **Project → Models → Import OBJ...**.
+2. Paste the full path to a Wavefront `.obj` file from your computer.
+3. Press **Import and Create Object**. KEngine copies the model into `KEngine.Editor/Assets/Models`, creates a scene object and saves the scene.
+4. Select the new object in Hierarchy and adjust Position, Rotation and Scale in Inspector.
+
+The first importer supports OBJ vertex positions and polygon faces (including negative face indices); polygons are triangulated for rendering. OBJ materials, textures, animation, skeletons and other companion files are not imported yet. The model uses the current simple editor/game material color.
+
+The Main Camera is shown in Scene View as a cyan camera body and viewing frustum. Select it in Hierarchy and press **F** to focus it.
 
 ## Play and build
 
