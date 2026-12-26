@@ -432,7 +432,7 @@ public sealed class EditorWindow : GameWindow
         foreach (var obj in scene.Objects.Where(o =>
                      string.IsNullOrWhiteSpace(hierarchyFilter) ||
                      o.Name.Contains(hierarchyFilter, StringComparison.OrdinalIgnoreCase) ||
-                     o.Type.Contains(hierarchyFilter, StringComparison.OrdinalIgnoreCase)))
+                     o.Type.Contains(hierarchyFilter, StringComparison.OrdinalIgnoreCase)).ToList())
         {
             ImGui.PushID(obj.Id.ToString());
             if (ImGui.SmallButton(obj.Visible ? "●" : "○"))
