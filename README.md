@@ -18,7 +18,7 @@ dotnet run --project KEngine.Editor/KEngine.Editor.csproj
 - Create Empty, Cube, Sphere placeholder, Camera and Light objects
 - Select objects and edit Name / Position / Rotation / Scale
 - Save and load JSON scenes (`Assets/Scenes/MainScene.json`)
-- Basic Play / Stop state
+- Play launches the separate game player; Stop closes it; Build publishes a Windows x64 executable
 - Scene orbit with middle mouse button, free-fly camera with right mouse button + WASD/QE, Shift acceleration, F focus and Home reset
 - Cursor capture while free-flying in the Scene View
 - Attach a C# script to a scene object from the Inspector; scripts implement `IKEngineScript` with `Start` and `Update`
@@ -26,6 +26,41 @@ dotnet run --project KEngine.Editor/KEngine.Editor.csproj
 - `Build` publishes a Windows x64 game to `Build/` and copies the current Assets folder
 
 The editor and player are still an early prototype. The player currently renders cube placeholders; asset import, real materials, lighting, physics, audio, input abstraction, robust play-mode isolation and a full game-camera component remain future work.
+
+
+## C# scripts
+
+Select a Cube in the Inspector and click **Add C# Script**. KEngine creates a script in `KEngine.Editor/Assets/Scripts`, attaches it to the object and saves the scene. **Open Script** opens it in your default code editor.
+
+Scripts implement `IKEngineScript`:
+
+```csharp
+using KEngine.Player;
+
+public sealed class RotateCube : IKEngineScript
+{
+    public void Start(GameScriptContext context)
+    {
+        context.Log("Started");
+    }
+
+    public void Update(GameScriptContext context)
+    {
+        var rotation = context.GameObject.Rotation;
+        rotation.Y += 90f * context.DeltaTime;
+        context.GameObject.Rotation = rotation;
+    }
+}
+```
+
+The Player compiles attached scripts when the game starts. Scripts run with the same permissions as the game, so only run scripts you wrote or have reviewed.
+
+## Play and build
+
+- **Play** starts `KEngine.Player` in a separate window using the saved scene.
+- **Stop** closes the game process.
+- **Build** publishes a Windows x64, framework-dependent player to `Build/KEngine.Player.exe` and copies the current `Assets` folder next to it.
+- The built game requires the .NET 8 Desktop Runtime and OpenGL 3.3 support on the target PC.
 
 ## Project layout
 
@@ -37,6 +72,6 @@ The editor and player are still an early prototype. The player currently renders
 
 - Camera and player movement in the original SFML runtime use frame delta time, so movement speed is stable across different FPS values.
 - Decorative object rotation is time-based rather than frame-based.
-- The editor submits visible scene mesh instances in one OpenGL instanced draw call instead of one draw call per object.
+- The editor currently draws each object separately while the basic renderer is being validated; instancing will be reintroduced after the player pipeline is stable.
 - The editor reads the mouse wheel delta rather than the accumulated scroll position, preventing repeated zoom on subsequent frames.
 - The software rasterizer transforms each mesh vertex once per draw and only parallelizes sufficiently large triangles to avoid per-triangle task overhead.
