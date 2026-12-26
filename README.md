@@ -19,14 +19,19 @@ dotnet run --project KEngine.Editor/KEngine.Editor.csproj
 - Select objects and edit Name / Position / Rotation / Scale
 - Save and load JSON scenes (`Assets/Scenes/MainScene.json`)
 - Basic Play / Stop state
-- Scene orbit with middle mouse button and zoom with mouse wheel
+- Scene orbit with middle mouse button, free-fly camera with right mouse button + WASD/QE, Shift acceleration, F focus and Home reset
+- Cursor capture while free-flying in the Scene View
+- Attach a C# script to a scene object from the Inspector; scripts implement `IKEngineScript` with `Start` and `Update`
+- Separate `KEngine.Player` window for running the saved scene and executing attached scripts
+- `Build` publishes a Windows x64 game to `Build/` and copies the current Assets folder
 
-This is the first editor milestone, not yet a production-ready engine. Sphere rendering, asset import, component scripting, physics, materials, game camera, play-mode isolation and standalone builds are planned follow-up milestones.
+The editor and player are still an early prototype. The player currently renders cube placeholders; asset import, real materials, lighting, physics, audio, input abstraction, robust play-mode isolation and a full game-camera component remain future work.
 
 ## Project layout
 
 - `KEngine/` — original KEngine prototype; retained for reference and backwards compatibility.
-- `KEngine.Editor/` — new OpenGL editor prototype.
+- `KEngine.Editor/` — OpenGL editor and project tools.
+- `KEngine.Player/` — standalone OpenGL scene player and C# script loader.
 
 ## Performance and input fixes
 
