@@ -83,6 +83,7 @@ The Main Camera is shown in Scene View as a cyan camera body and viewing frustum
 ## Play and build
 
 - **Play** starts `KEngine.Player` in a separate window using the saved scene.
+- The game Player uses the scene object's `Main Camera` position and rotation for Play and published builds; if no camera exists, it uses a fallback view.
 - **Stop** closes the game process.
 - **Build** publishes a Windows x64, framework-dependent player to `Build/KEngine.Player.exe` and copies the current `Assets` folder next to it.
 - The built game requires the .NET 8 Runtime and OpenGL 3.3 support on the target PC.
