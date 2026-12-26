@@ -10,4 +10,8 @@
     <PackageReference Include="OpenTK" Version="4.9.4" />
     <PackageReference Include="ImGui.NET" Version="1.90.9.1" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Scripts are project assets compiled dynamically by KEngine.Player, not by the editor. -->
+    <Compile Remove="Assets\Scripts\**\*.cs" />
+  </ItemGroup>
 </Project>
