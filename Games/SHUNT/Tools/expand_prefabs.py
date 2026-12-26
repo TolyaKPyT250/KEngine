@@ -114,15 +114,24 @@ def main() -> int:
             scale=[ps[i]*local_s[i] for i in range(3)]
         else:pos,rot,scale=local_p,local_r,local_s
         label=mods.get("m_Name",Path(source).stem)
-        for leaf,_inner in leaves:
+        for leaf,inner in leaves:
             model_path="OriginalUnity/Assets/"+leaf.removeprefix("Assets/")
             if model_path in existing:continue
+            def inner_number(prefix, axis, default):
+                try:return float(inner.get(prefix+"."+axis, default))
+                except (TypeError,ValueError):return default
+            child_p=[inner_number("m_LocalPosition",a,0.0) for a in "xyz"]
+            child_s=[inner_number("m_LocalScale",a,1.0) for a in "xyz"]
+            child_r=[inner_number("m_LocalEulerAnglesHint",a,0.0) for a in "xyz"]
+            final_p=[pos[i]+child_p[i]*scale[i] for i in range(3)]
+            final_r=[rot[i]+child_r[i] for i in range(3)]
+            final_s=[scale[i]*child_s[i] for i in range(3)]
             idx=len(scene.get("Objects",[]))+len(added)+1
             added.append({
                 "Id":f"61000000-0000-4000-8000-{idx:012d}",
                 "Name":label if len(leaves)==1 else f"{label} / {Path(leaf).stem}",
-                "Type":"Model","Position":dict(zip("XYZ",pos)),
-                "Rotation":dict(zip("XYZ",rot)),"Scale":dict(zip("XYZ",scale)),
+                "Type":"Model","Position":dict(zip("XYZ",final_p)),
+                "Rotation":dict(zip("XYZ",final_r)),"Scale":dict(zip("XYZ",final_s)),
                 "ScriptPath":"","ModelPath":model_path,"Tag":"","Visible":True,
                 "Color":{"X":0.30,"Y":0.34,"Z":0.38,"W":1.0},
                 "InteractionType":"","InteractionPrompt":"","InteractionText":"","DataId":"",
