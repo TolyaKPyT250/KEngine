@@ -575,7 +575,8 @@ internal sealed class PlayerGameWindow : GameWindow
                 Matrix4.CreateRotationX(MathHelper.DegreesToRadians(obj.Rotation.X)) *
                 Matrix4.CreateRotationY(MathHelper.DegreesToRadians(obj.Rotation.Y)) *
                 Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(obj.Rotation.Z)) *
-                Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z);
+                Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z) *
+                GetParentWorldTransform(obj);
 
             GL.UniformMatrix4(modelLocation, true, ref model);
             GL.Uniform4(colorLocation, obj.Color.X, obj.Color.Y, obj.Color.Z, obj.Color.W);
@@ -933,6 +934,26 @@ internal sealed class PlayerGameWindow : GameWindow
         GL.EnableVertexAttribArray(0);
         GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
         GL.BindVertexArray(0);
+    }
+
+    private Matrix4 GetParentWorldTransform(SceneObject obj, HashSet<Guid>? resolving = null)
+    {
+        if (obj.ParentId is not Guid parentId) return Matrix4.Identity;
+        resolving ??= new HashSet<Guid>();
+        if (!resolving.Add(obj.Id)) return Matrix4.Identity;
+        var parent = scene.Objects.FirstOrDefault(o => o.Id == parentId);
+        if (parent is null) return Matrix4.Identity;
+
+        var local =
+            Matrix4.CreateScale(parent.Scale.X, parent.Scale.Y, parent.Scale.Z) *
+            Matrix4.CreateRotationX(MathHelper.DegreesToRadians(parent.Rotation.X)) *
+            Matrix4.CreateRotationY(MathHelper.DegreesToRadians(parent.Rotation.Y)) *
+            Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(parent.Rotation.Z)) *
+            Matrix4.CreateTranslation(parent.Position.X, parent.Position.Y, parent.Position.Z);
+        if (parent.ParentId is not null)
+            local *= GetParentWorldTransform(parent, resolving);
+        resolving.Remove(obj.Id);
+        return local;
     }
 
     private void CreateShader()
