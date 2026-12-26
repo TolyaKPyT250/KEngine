@@ -619,6 +619,8 @@ public sealed class EditorWindow : GameWindow
         }
 
         SaveScene();
+        gameProcess?.Dispose();
+        gameProcess = null;
 
         try
         {
@@ -661,6 +663,8 @@ public sealed class EditorWindow : GameWindow
         }
         catch (Exception ex)
         {
+            gameProcess?.Dispose();
+            gameProcess = null;
             playing = false;
             status = "Game start failed";
             Log(ex.GetBaseException().Message);
@@ -703,6 +707,8 @@ public sealed class EditorWindow : GameWindow
             StopGame();
 
         SaveScene();
+        buildProcess?.Dispose();
+        buildProcess = null;
         Directory.CreateDirectory(BuildDirectory);
 
         try
@@ -750,7 +756,10 @@ public sealed class EditorWindow : GameWindow
         }
         catch (Exception ex)
         {
-            buildProcess?.Dispose();
+            if (buildProcess is not null)
+            {
+                try { buildProcess.Dispose(); } catch { }
+            }
             buildProcess = null;
             status = "Build could not start";
             Log(ex.GetBaseException().Message);
