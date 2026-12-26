@@ -476,16 +476,52 @@ public sealed class EditorWindow : GameWindow
             // InputFloat3 provides three directly editable numeric fields (X, Y, Z).
             // Users can click a field, type an exact value, and press Enter to apply it.
             var p = selected.Position;
-            if (ImGui.InputFloat3("Position", ref p, "%.3f")) selected.Position = p;
+            if (ImGui.DragFloat3("Position", ref p, 0.05f, 0f, 0f, "%.3f")) selected.Position = p;
+            ImGui.SameLine();
+            if (ImGui.SmallButton("P##reset")) selected.Position = Vector3.Zero;
             var r = selected.Rotation;
-            if (ImGui.InputFloat3("Rotation", ref r, "%.3f")) selected.Rotation = r;
+            if (ImGui.DragFloat3("Rotation", ref r, 0.5f, 0f, 0f, "%.1f°")) selected.Rotation = r;
+            ImGui.SameLine();
+            if (ImGui.SmallButton("R##reset")) selected.Rotation = Vector3.Zero;
             var s = selected.Scale;
-            if (ImGui.InputFloat3("Scale", ref s, "%.3f")) selected.Scale = s;
-            ImGui.TextDisabled("Enter exact values in X / Y / Z fields.");
+            if (ImGui.DragFloat3("Scale", ref s, 0.01f, 0f, 0f, "%.3f")) selected.Scale = s;
+            ImGui.SameLine();
+            if (ImGui.SmallButton("S##reset")) selected.Scale = Vector3.One;
+            ImGui.TextDisabled("Drag values to adjust. Hold Shift for finer control.");
+            if (selected.Type == "Model" || !string.IsNullOrWhiteSpace(selected.ModelPath))
+            {
+                ImGui.Separator();
+                ImGui.Text("Mesh");
+                string currentModel = selected.ModelPath;
+                string modelLabel = string.IsNullOrWhiteSpace(currentModel) ? "None" : currentModel;
+                if (ImGui.BeginCombo("Model Asset", modelLabel))
+                {
+                    if (ImGui.Selectable("None", string.IsNullOrWhiteSpace(currentModel)))
+                        selected.ModelPath = "";
+                    string modelDirectory = Path.Combine(AssetsDirectory, "Models");
+                    if (Directory.Exists(modelDirectory))
+                    {
+                        foreach (string modelFile in Directory.GetFiles(modelDirectory, "*", SearchOption.AllDirectories)
+                                     .Where(file => new[] { ".obj", ".fbx" }.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+                                     .OrderBy(file => file, StringComparer.OrdinalIgnoreCase))
+                        {
+                            string relative = Path.GetRelativePath(AssetsDirectory, modelFile).Replace('\\', '/');
+                            if (ImGui.Selectable(relative, string.Equals(relative, currentModel, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                selected.ModelPath = relative;
+                                failedModelPaths.Remove(relative);
+                            }
+                        }
+                    }
+                    ImGui.EndCombo();
+                }
+                ImGui.TextDisabled("Model files are read from Assets/Models.");
+            }
             ImGui.Separator();
             ImGui.Text("Components");
             ImGui.TextDisabled("Transform (built-in)");
-            if (selected.Type is "Cube" or "Sphere" or "Plane") ImGui.TextDisabled("Mesh Renderer (built-in primitive)");
+            if (selected.Type is "Cube" or "Sphere" or "Plane" || !string.IsNullOrWhiteSpace(selected.ModelPath))
+                ImGui.TextDisabled("Mesh Renderer (built-in)");
 
             ImGui.Separator();
             ImGui.Text("Script");
