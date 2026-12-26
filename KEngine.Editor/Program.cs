@@ -472,9 +472,13 @@ public sealed class EditorWindow : GameWindow
             if (ImGui.SmallButton(obj.Visible ? "●" : "○"))
                 obj.Visible = !obj.Visible;
             ImGui.SameLine();
+            int depth = GetHierarchyDepth(obj);
+            if (depth > 0) ImGui.Indent(Math.Min(depth * 14f, 84f));
             bool isSelected = selectedId == obj.Id;
-            if (ImGui.Selectable($"{IconFor(obj.Type)}  {obj.Name}", isSelected))
+            string parentLabel = obj.ParentId is Guid ? "↳ " : "";
+            if (ImGui.Selectable($"{parentLabel}{IconFor(obj.Type)}  {obj.Name}", isSelected))
                 selectedId = obj.Id;
+            if (depth > 0) ImGui.Unindent(Math.Min(depth * 14f, 84f));
             ImGui.SameLine();
             if (ImGui.SmallButton("×"))
             {
@@ -493,6 +497,18 @@ public sealed class EditorWindow : GameWindow
         else
         {
             ImGui.Text(selected.Name); ImGui.SameLine(); ImGui.TextDisabled("(" + selected.Type + ")");
+            if (ImGui.BeginCombo("Parent", selected.ParentId is Guid parentId
+                    ? scene.Objects.FirstOrDefault(o => o.Id == parentId)?.Name ?? "(Missing parent)"
+                    : "(Root)"))
+            {
+                if (ImGui.Selectable("(Root)", selected.ParentId is null))
+                    SetParent(selected, null);
+                foreach (var candidate in scene.Objects.Where(o => o.Id != selected.Id && !IsDescendant(o.Id, selected.Id)))
+                    if (ImGui.Selectable(candidate.Name, selected.ParentId == candidate.Id))
+                        SetParent(selected, candidate.Id);
+                ImGui.EndCombo();
+            }
+            ImGui.TextDisabled("Child objects inherit the parent's transform.");
             if (ImGui.Button("Focus")) FrameSelectedObject();
             ImGui.SameLine();
             if (ImGui.Button("Duplicate")) DuplicateSelectedObject();
@@ -1864,6 +1880,70 @@ public sealed class EditorWindow : GameWindow
         }
     }
 
+    private int GetHierarchyDepth(SceneObject obj)
+    {
+        int depth = 0;
+        var seen = new HashSet<Guid> { obj.Id };
+        Guid? parent = obj.ParentId;
+        while (parent is Guid id && depth < 64)
+        {
+            if (!seen.Add(id)) break;
+            var parentObject = scene.Objects.FirstOrDefault(o => o.Id == id);
+            if (parentObject is null) break;
+            depth++;
+            parent = parentObject.ParentId;
+        }
+        return depth;
+    }
+
+    private bool IsDescendant(Guid candidateId, Guid possibleAncestorId)
+    {
+        var seen = new HashSet<Guid>();
+        var current = scene.Objects.FirstOrDefault(o => o.Id == candidateId);
+        while (current?.ParentId is Guid parentId && seen.Add(parentId))
+        {
+            if (parentId == possibleAncestorId) return true;
+            current = scene.Objects.FirstOrDefault(o => o.Id == parentId);
+        }
+        return false;
+    }
+
+    private void SetParent(SceneObject child, Guid? parentId)
+    {
+        if (parentId == child.Id || (parentId is Guid id && IsDescendant(id, child.Id)))
+        {
+            Log("Parent assignment rejected: hierarchy cycle.");
+            return;
+        }
+        child.ParentId = parentId;
+        status = parentId is Guid ? $"Parent assigned: {child.Name}" : $"Unparented: {child.Name}";
+        Log(status);
+    }
+
+    private Matrix4 GetWorldTransform(SceneObject obj, HashSet<Guid>? resolving = null)
+    {
+        resolving ??= new HashSet<Guid>();
+        if (!resolving.Add(obj.Id)) return Matrix4.Identity;
+        var local =
+            Matrix4.CreateScale(obj.Scale.X, obj.Scale.Y, obj.Scale.Z) *
+            Matrix4.CreateRotationX(MathHelper.DegreesToRadians(obj.Rotation.X)) *
+            Matrix4.CreateRotationY(MathHelper.DegreesToRadians(obj.Rotation.Y)) *
+            Matrix4.CreateRotationZ(MathHelper.DegreesToRadians(obj.Rotation.Z)) *
+            Matrix4.CreateTranslation(obj.Position.X, obj.Position.Y, obj.Position.Z);
+        var parent = obj.ParentId is Guid parentId
+            ? scene.Objects.FirstOrDefault(o => o.Id == parentId)
+            : null;
+        if (parent is not null) local *= GetWorldTransform(parent, resolving);
+        resolving.Remove(obj.Id);
+        return local;
+    }
+
+    private Vector3 GetWorldPosition(SceneObject obj)
+    {
+        var world = GetWorldTransform(obj);
+        return new Vector3(world.M41, world.M42, world.M43);
+    }
+
     private void SaveScene()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(scenePath)!);
@@ -1876,6 +1956,13 @@ public sealed class EditorWindow : GameWindow
         try
         {
             scene = JsonSerializer.Deserialize<SceneDocument>(File.ReadAllText(path), new JsonSerializerOptions { IncludeFields = true }) ?? new SceneDocument();
+            var validIds = scene.Objects.Select(o => o.Id).ToHashSet();
+            foreach (var obj in scene.Objects)
+                if (obj.ParentId is Guid parentId && (!validIds.Contains(parentId) || parentId == obj.Id))
+                    obj.ParentId = null;
+            foreach (var obj in scene.Objects.ToList())
+                if (IsDescendant(obj.Id, obj.Id))
+                    obj.ParentId = null;
             selectedId = scene.Objects.FirstOrDefault()?.Id;
             importedModels.Clear();
             failedModelPaths.Clear();
