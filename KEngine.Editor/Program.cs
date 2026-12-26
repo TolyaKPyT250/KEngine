@@ -230,8 +230,8 @@ public sealed class EditorWindow : GameWindow
         var view = Matrix4.LookAt(new OpenTK.Mathematics.Vector3(eye.X, eye.Y, eye.Z), OpenTK.Mathematics.Vector3.Zero, OpenTK.Mathematics.Vector3.UnitY);
         var projection = Matrix4.CreatePerspectiveFieldOfView(MathHelper.DegreesToRadians(60), Math.Max(1f, (float)ClientSize.X / ClientSize.Y), 0.1f, 500f);
         GL.UseProgram(shader);
-        GL.UniformMatrix4(viewLocation, false, ref view);
-        GL.UniformMatrix4(projectionLocation, false, ref projection);
+        GL.UniformMatrix4(viewLocation, true, ref view);
+        GL.UniformMatrix4(projectionLocation, true, ref projection);
 
         // Один instance buffer и один draw call вместо отдельного draw call на каждый объект.
         int instanceCount = scene.Objects.Count(o => o.Type is not ("Camera" or "Light" or "Empty"));
