@@ -391,18 +391,25 @@ public sealed class EditorWindow : GameWindow
             if (string.IsNullOrWhiteSpace(selected.ScriptPath))
             {
                 if (ImGui.Button("Add C# Script"))
-                    CreateScriptForObject(selected);
+                {
+                    scriptCreateTargetId = selected.Id;
+                    scriptNameInput = "NewBehaviour";
+                    scriptCreateError = "";
+                    scriptCreatePopupOpen = true;
+                    ImGui.OpenPopup("Create C# Script");
+                }
             }
             else
             {
                 ImGui.TextWrapped(selected.ScriptPath);
-                if (ImGui.Button("Open Script")) OpenScript(selected);
+                if (ImGui.Button("Edit Script")) OpenScript(selected);
                 ImGui.SameLine();
                 if (ImGui.Button("Remove Script"))
                 {
                     selected.ScriptPath = "";
                     SaveScene();
                 }
+                ImGui.TextWrapped("Start() runs once. Update() runs every frame. Use DeltaTime for frame-independent movement.");
             }
 
             if (ImGui.Button("Remove Object")) { scene.Objects.Remove(selected); selectedId = scene.Objects.FirstOrDefault()?.Id; }
@@ -437,7 +444,25 @@ public sealed class EditorWindow : GameWindow
                 if (ImGui.Selectable("MainScene.json")) LoadScene(scenePath);
                 ImGui.TreePop();
             }
-            if (ImGui.TreeNode("Models")) { ImGui.TextDisabled("Drop .obj assets here (importer coming next)."); ImGui.TreePop(); }
+            if (ImGui.TreeNode("Models"))
+            {
+                if (ImGui.Button("Import OBJ..."))
+                {
+                    modelImportPath = "";
+                    modelImportError = "";
+                    modelImportPopupOpen = true;
+                    ImGui.OpenPopup("Import OBJ Model");
+                }
+
+                string modelsDirectory = Path.Combine(AssetsDirectory, "Models");
+                if (Directory.Exists(modelsDirectory))
+                {
+                    foreach (string modelFile in Directory.GetFiles(modelsDirectory, "*.obj").OrderBy(x => x))
+                        ImGui.BulletText(Path.GetFileName(modelFile));
+                }
+                ImGui.TextDisabled("Supported format: Wavefront OBJ");
+                ImGui.TreePop();
+            }
             if (ImGui.TreeNode("Materials")) { ImGui.TextDisabled("Material assets coming next."); ImGui.TreePop(); }
             ImGui.End();
         }
@@ -454,6 +479,10 @@ public sealed class EditorWindow : GameWindow
         ImGui.Begin("Status", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings);
         ImGui.TextDisabled(status + $"    Objects: {scene.Objects.Count}    FPS: {1f / Math.Max((float)ImGui.GetIO().DeltaTime, 0.0001f):F0}");
         ImGui.End();
+
+        DrawCreateScriptPopup();
+        DrawModelImportPopup();
+        DrawScriptEditorWindow();
     }
 
     private void EnsureSceneFramebuffer(int width, int height)
