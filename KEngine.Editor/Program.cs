@@ -72,6 +72,7 @@ public sealed class EditorWindow : GameWindow
 {
     private sealed record GpuSubmesh(int Vao, int Vbo, int Texture, int VertexCount, System.Numerics.Vector4 DiffuseColor);
     private sealed record GpuModel(List<GpuSubmesh> Submeshes);
+    private readonly record struct GpuPrimitive(int Vao, int Vbo, int VertexCount);
 
     private SceneDocument scene = new();
     private Guid? selectedId;
@@ -97,6 +98,7 @@ public sealed class EditorWindow : GameWindow
     private readonly Dictionary<string, GpuModel> importedModels = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> failedModelPaths = new(StringComparer.OrdinalIgnoreCase);
     private int gridVao, gridVbo, gridVertexCount;
+    private GpuPrimitive spherePrimitive, planePrimitive;
     private float yaw = -0.65f, pitch = 0.35f, distance = 8f;
     private Vector3 cameraTarget = Vector3.Zero;
     private OpenTK.Mathematics.Vector2 lastMouse;
@@ -143,6 +145,7 @@ public sealed class EditorWindow : GameWindow
         GL.ClearColor(0.105f, 0.115f, 0.135f, 1f);
         GL.Enable(EnableCap.DepthTest);
         CreateCubeBuffers();
+        CreatePrimitiveMeshes();
         CreateGridBuffers();
         CreateShader();
         gui = new ImGuiController(ClientSize.X, ClientSize.Y);
@@ -326,6 +329,10 @@ public sealed class EditorWindow : GameWindow
         materialTextureCache.Clear();
         if (gridVao != 0) GL.DeleteVertexArray(gridVao);
         if (gridVbo != 0) GL.DeleteBuffer(gridVbo);
+        if (spherePrimitive.Vao != 0) GL.DeleteVertexArray(spherePrimitive.Vao);
+        if (spherePrimitive.Vbo != 0) GL.DeleteBuffer(spherePrimitive.Vbo);
+        if (planePrimitive.Vao != 0) GL.DeleteVertexArray(planePrimitive.Vao);
+        if (planePrimitive.Vbo != 0) GL.DeleteBuffer(planePrimitive.Vbo);
         if (cameraLineVao != 0) GL.DeleteVertexArray(cameraLineVao);
         if (cameraLineVbo != 0) GL.DeleteBuffer(cameraLineVbo);
         if (buildProcess is not null)
@@ -380,6 +387,7 @@ public sealed class EditorWindow : GameWindow
                 if (ImGui.MenuItem("Create Empty")) AddObject("Empty");
                 if (ImGui.MenuItem("3D Object / Cube")) AddObject("Cube");
                 if (ImGui.MenuItem("3D Object / Sphere")) AddObject("Sphere");
+                if (ImGui.MenuItem("3D Object / Plane")) AddObject("Plane");
                 if (ImGui.MenuItem("Camera")) AddObject("Camera");
                 if (ImGui.MenuItem("Directional Light")) AddObject("Light");
                 ImGui.EndMenu();
@@ -413,7 +421,7 @@ public sealed class EditorWindow : GameWindow
         if (ImGui.Button("+ Create")) ImGui.OpenPopup("create-object");
         if (ImGui.BeginPopup("create-object"))
         {
-            foreach (var type in new[] { "Empty", "Cube", "Sphere", "Camera", "Light" })
+            foreach (var type in new[] { "Empty", "Cube", "Sphere", "Plane", "Camera", "Light" })
                 if (ImGui.MenuItem(type)) AddObject(type);
             ImGui.EndPopup();
         }
@@ -426,8 +434,20 @@ public sealed class EditorWindow : GameWindow
                      o.Name.Contains(hierarchyFilter, StringComparison.OrdinalIgnoreCase) ||
                      o.Type.Contains(hierarchyFilter, StringComparison.OrdinalIgnoreCase)))
         {
+            ImGui.PushID(obj.Id.ToString());
+            if (ImGui.SmallButton(obj.Visible ? "●" : "○"))
+                obj.Visible = !obj.Visible;
+            ImGui.SameLine();
             bool isSelected = selectedId == obj.Id;
-            if (ImGui.Selectable($"{IconFor(obj.Type)}  {obj.Name}##{obj.Id}", isSelected)) selectedId = obj.Id;
+            if (ImGui.Selectable($"{IconFor(obj.Type)}  {obj.Name}", isSelected))
+                selectedId = obj.Id;
+            ImGui.SameLine();
+            if (ImGui.SmallButton("×"))
+            {
+                scene.Objects.Remove(obj);
+                if (selectedId == obj.Id) selectedId = scene.Objects.FirstOrDefault()?.Id;
+            }
+            ImGui.PopID();
         }
         ImGui.End();
 
@@ -465,7 +485,7 @@ public sealed class EditorWindow : GameWindow
             ImGui.Separator();
             ImGui.Text("Components");
             ImGui.TextDisabled("Transform (built-in)");
-            if (selected.Type is "Cube" or "Sphere") ImGui.TextDisabled("Mesh Renderer (built-in placeholder)");
+            if (selected.Type is "Cube" or "Sphere" or "Plane") ImGui.TextDisabled("Mesh Renderer (built-in primitive)");
 
             ImGui.Separator();
             ImGui.Text("Script");
@@ -751,8 +771,21 @@ public sealed class EditorWindow : GameWindow
             else
             {
                 GL.Uniform1(useTextureLocation, 0);
-                GL.BindVertexArray(vao);
-                GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+                if (obj.Type == "Sphere" && spherePrimitive.Vao != 0)
+                {
+                    GL.BindVertexArray(spherePrimitive.Vao);
+                    GL.DrawArrays(PrimitiveType.Triangles, 0, spherePrimitive.VertexCount);
+                }
+                else if (obj.Type == "Plane" && planePrimitive.Vao != 0)
+                {
+                    GL.BindVertexArray(planePrimitive.Vao);
+                    GL.DrawArrays(PrimitiveType.Triangles, 0, planePrimitive.VertexCount);
+                }
+                else
+                {
+                    GL.BindVertexArray(vao);
+                    GL.DrawElements(PrimitiveType.Triangles, 36, DrawElementsType.UnsignedInt, IntPtr.Zero);
+                }
             }
 
             drawCount++;
@@ -857,6 +890,58 @@ public sealed class EditorWindow : GameWindow
         pitch = 0.35f;
         status = $"Framed {visible.Count} visible objects";
         Log(status);
+    }
+
+    private void CreatePrimitiveMeshes()
+    {
+        const int latitudeSegments = 16;
+        const int longitudeSegments = 24;
+        var sphere = new List<float>();
+        Vector3 Point(int lat, int lon)
+        {
+            float phi = MathF.PI * lat / latitudeSegments;
+            float theta = 2f * MathF.PI * lon / longitudeSegments;
+            return new Vector3(
+                0.5f * MathF.Sin(phi) * MathF.Cos(theta),
+                0.5f * MathF.Cos(phi),
+                0.5f * MathF.Sin(phi) * MathF.Sin(theta));
+        }
+        void AddTriangle(Vector3 a, Vector3 b, Vector3 d)
+        {
+            sphere.AddRange(new[] { a.X, a.Y, a.Z, b.X, b.Y, b.Z, d.X, d.Y, d.Z });
+        }
+        for (int lat = 0; lat < latitudeSegments; lat++)
+            for (int lon = 0; lon < longitudeSegments; lon++)
+            {
+                var a = Point(lat, lon);
+                var b = Point(lat + 1, lon);
+                var d = Point(lat + 1, lon + 1);
+                var e = Point(lat, lon + 1);
+                AddTriangle(a, b, e);
+                AddTriangle(b, d, e);
+            }
+        spherePrimitive = CreatePositionMesh(sphere.ToArray());
+
+        float[] plane =
+        {
+            -0.5f,0f,-0.5f, 0.5f,0f,-0.5f, 0.5f,0f,0.5f,
+            -0.5f,0f,-0.5f, 0.5f,0f,0.5f, -0.5f,0f,0.5f
+        };
+        planePrimitive = CreatePositionMesh(plane);
+    }
+
+    private static GpuPrimitive CreatePositionMesh(float[] vertices)
+    {
+        int meshVao = GL.GenVertexArray();
+        int meshVbo = GL.GenBuffer();
+        GL.BindVertexArray(meshVao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, meshVbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, vertices.Length * sizeof(float), vertices, BufferUsageHint.StaticDraw);
+        GL.EnableVertexAttribArray(0);
+        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), 0);
+        GL.BindVertexArray(0);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+        return new GpuPrimitive(meshVao, meshVbo, vertices.Length / 3);
     }
 
     private void CreateGridBuffers()
@@ -1519,7 +1604,7 @@ public sealed class EditorWindow : GameWindow
         catch (Exception ex) { status = "Load failed: " + ex.Message; Log(status); }
     }
     private void Log(string message) { log.Add($"[{DateTime.Now:HH:mm:ss}] {message}"); }
-    private static string IconFor(string type) => type switch { "Camera" => "◉", "Light" => "☼", "Cube" => "▣", "Sphere" => "●", _ => "◇" };
+    private static string IconFor(string type) => type switch { "Camera" => "◉", "Light" => "☼", "Cube" => "▣", "Sphere" => "●", "Plane" => "▱", _ => "◇" };
 
     private void CreateCubeBuffers()
     {
