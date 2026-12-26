@@ -573,6 +573,243 @@ public sealed class EditorWindow : GameWindow
     }
 
     private void NewScene() { scene = new SceneDocument(); selectedId = null; status = "New scene"; Log(status); }
+    private void StartGame()
+    {
+        if (gameProcess is { HasExited: false })
+        {
+            Log("The game is already running.");
+            return;
+        }
+
+        if (buildProcess is { HasExited: false })
+        {
+            Log("Wait for the current build to finish before starting the game.");
+            return;
+        }
+
+        SaveScene();
+
+        try
+        {
+            var startInfo = new ProcessStartInfo("dotnet")
+            {
+                WorkingDirectory = RepositoryDirectory,
+                UseShellExecute = false,
+                CreateNoWindow = false
+            };
+            startInfo.ArgumentList.Add("run");
+            startInfo.ArgumentList.Add("--project");
+            startInfo.ArgumentList.Add(PlayerProjectPath);
+            startInfo.ArgumentList.Add("--");
+            startInfo.ArgumentList.Add("--scene");
+            startInfo.ArgumentList.Add(scenePath);
+            startInfo.ArgumentList.Add("--assets");
+            startInfo.ArgumentList.Add(AssetsDirectory);
+
+            gameProcess = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("Could not start the KEngine Player process.");
+            playing = true;
+            status = "Game started";
+            Log(status);
+        }
+        catch (Exception ex)
+        {
+            playing = false;
+            status = "Game start failed";
+            Log(ex.GetBaseException().Message);
+        }
+    }
+
+    private void StopGame()
+    {
+        if (gameProcess is not null)
+        {
+            try
+            {
+                if (!gameProcess.HasExited)
+                    gameProcess.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex)
+            {
+                Log("Could not stop game: " + ex.GetBaseException().Message);
+            }
+            finally
+            {
+                gameProcess.Dispose();
+                gameProcess = null;
+            }
+        }
+
+        playing = false;
+        status = "Editing";
+    }
+
+    private void StartBuild()
+    {
+        if (buildProcess is { HasExited: false })
+        {
+            Log("A build is already running.");
+            return;
+        }
+
+        if (gameProcess is { HasExited: false })
+            StopGame();
+
+        SaveScene();
+        Directory.CreateDirectory(BuildDirectory);
+
+        try
+        {
+            var startInfo = new ProcessStartInfo("dotnet")
+            {
+                WorkingDirectory = RepositoryDirectory,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+
+            startInfo.ArgumentList.Add("publish");
+            startInfo.ArgumentList.Add(PlayerProjectPath);
+            startInfo.ArgumentList.Add("--configuration");
+            startInfo.ArgumentList.Add("Release");
+            startInfo.ArgumentList.Add("--runtime");
+            startInfo.ArgumentList.Add("win-x64");
+            startInfo.ArgumentList.Add("--self-contained");
+            startInfo.ArgumentList.Add("false");
+            startInfo.ArgumentList.Add("-p:PublishSingleFile=true");
+            startInfo.ArgumentList.Add("-p:PublishTrimmed=false");
+            startInfo.ArgumentList.Add("--output");
+            startInfo.ArgumentList.Add(BuildDirectory);
+
+            buildProcess = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+            buildProcess.OutputDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                    pendingBuildOutput.Enqueue(e.Data);
+            };
+            buildProcess.ErrorDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                    pendingBuildOutput.Enqueue(e.Data);
+            };
+
+            if (!buildProcess.Start())
+                throw new InvalidOperationException("Could not start dotnet publish.");
+
+            buildProcess.BeginOutputReadLine();
+            buildProcess.BeginErrorReadLine();
+            status = "Building game...";
+            Log(status);
+        }
+        catch (Exception ex)
+        {
+            buildProcess?.Dispose();
+            buildProcess = null;
+            status = "Build could not start";
+            Log(ex.GetBaseException().Message);
+        }
+    }
+
+    private void CreateScriptForObject(SceneObject target)
+    {
+        try
+        {
+            string scriptsDirectory = Path.Combine(AssetsDirectory, "Scripts");
+            Directory.CreateDirectory(scriptsDirectory);
+
+            string identifier = new string(target.Name
+                .Where(ch => char.IsLetterOrDigit(ch) || ch == '_')
+                .ToArray());
+            if (string.IsNullOrWhiteSpace(identifier))
+                identifier = "GameObject";
+            if (char.IsDigit(identifier[0]))
+                identifier = "_" + identifier;
+
+            string typeName = identifier + "SpinScript";
+            string fileName = typeName + ".cs";
+            string fullPath = Path.Combine(scriptsDirectory, fileName);
+            int suffix = 2;
+            while (File.Exists(fullPath))
+            {
+                fileName = typeName + suffix + ".cs";
+                fullPath = Path.Combine(scriptsDirectory, fileName);
+                suffix++;
+            }
+
+            string source = $"""
+                using KEngine.Player;
+
+                public sealed class {{Path.GetFileNameWithoutExtension(fileName)}} : IKEngineScript
+                {
+                    public void Start(GameScriptContext context)
+                    {
+                        context.Log("Script started");
+                    }
+
+                    public void Update(GameScriptContext context)
+                    {
+                        // Rotate this object around the Y axis at 90 degrees per second.
+                        var rotation = context.GameObject.Rotation;
+                        rotation.Y += 90f * context.DeltaTime;
+                        context.GameObject.Rotation = rotation;
+                    }
+                }
+                """;
+
+            File.WriteAllText(fullPath, source);
+            target.ScriptPath = Path.Combine("Scripts", fileName).Replace('\\', '/');
+            SaveScene();
+            Log("Created script: " + fullPath);
+        }
+        catch (Exception ex)
+        {
+            Log("Script creation failed: " + ex.GetBaseException().Message);
+        }
+    }
+
+    private void OpenScript(SceneObject target)
+    {
+        if (string.IsNullOrWhiteSpace(target.ScriptPath))
+            return;
+
+        string fullPath = Path.GetFullPath(Path.Combine(AssetsDirectory, target.ScriptPath));
+        if (!fullPath.StartsWith(Path.GetFullPath(AssetsDirectory) + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
+        {
+            Log("Script file was not found or its path is invalid: " + target.ScriptPath);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = fullPath, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log("Could not open script: " + ex.GetBaseException().Message);
+        }
+    }
+
+    private static void CopyDirectory(string source, string destination)
+    {
+        if (!Directory.Exists(source))
+            throw new DirectoryNotFoundException("Assets folder not found: " + source);
+
+        Directory.CreateDirectory(destination);
+        foreach (string file in Directory.GetFiles(source))
+        {
+            string targetFile = Path.Combine(destination, Path.GetFileName(file));
+            File.Copy(file, targetFile, overwrite: true);
+        }
+
+        foreach (string directory in Directory.GetDirectories(source))
+        {
+            string targetDirectory = Path.Combine(destination, Path.GetFileName(directory));
+            CopyDirectory(directory, targetDirectory);
+        }
+    }
+
     private void SaveScene()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(scenePath)!);
